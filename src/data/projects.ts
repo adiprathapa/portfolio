@@ -156,9 +156,9 @@ export const projects: Project[] = [
       { kind: 'image', src: '/aebench-poster.webp', alt: 'The AE-bench leaderboard: score per model and context mode across all six deals', url: 'aebench.vercel.app' },
     ],
     logo: {
-      marks: [{ src: '/logo-aebench-white.png', alt: 'AE-bench' }],
+      marks: [{ src: '/logo-aebench-white.png', alt: 'AEBench' }],
       filter: 'white-shadow',
-      height: { card: 128, grid: 52, hero: 104 },
+      height: { card: 88, grid: 40, hero: 80 },
       opacity: 0.95,
       blend: 'normal',
     },
@@ -228,7 +228,7 @@ export const projects: Project[] = [
       opacity: 0.95,
       blend: 'normal',
     },
-    brand: { color: '#0B0D12', bgImage: '/hexmend-gym-bg.webp', bgPosition: 'center 20%' },
+    brand: { color: '#0B0D12', bgImage: '/hexmend-gym-bg.webp', bgPosition: 'center 60%' },
     featured: 4,
   },
   {

@@ -162,7 +162,7 @@ export const projects: Project[] = [
       opacity: 0.95,
       blend: 'normal',
     },
-    brand: { color: '#0A0A0B', bgImage: '/aebench-bg.webp' },
+    brand: { color: '#5C1A1E', bgImage: '/aebench-bg.webp' },
     featured: 1,
   },
   {
@@ -228,7 +228,7 @@ export const projects: Project[] = [
       opacity: 0.95,
       blend: 'normal',
     },
-    brand: { color: '#0B0D12', bgImage: '/hexmend-gym-bg.webp', bgPosition: 'center 60%' },
+    brand: { color: '#2E3D36', bgImage: '/hexmend-gym-bg.webp', bgPosition: 'center 60%' },
     featured: 4,
   },
   {

@@ -161,6 +161,39 @@ export const projectWriteups: Record<string, WriteupSection[]> = {
     },
   ],
 
+  'ae-bench': [
+    {
+      heading: 'Overview',
+      paragraphs: [
+        'AE-bench tests whether an AI account executive can carry one enterprise B2B deal from discovery to handoff without losing track of what changed or making a mistake it cannot take back. It was built with a team of 4 for the Revenue track at the Cornell Frontier AI Evals Hackathon, on top of tasks adapted from RevBench.',
+      ],
+    },
+    {
+      heading: 'Why it is different',
+      paragraphs: [
+        'Existing sales evals score each stage on its own from a clean CRM, so the agent never lives with its earlier work. Multi-step coding evals chain steps, but a bug can be fixed later. Sales is less forgiving: an email to an opted-out contact or an unapproved discount cannot be unsent.',
+      ],
+    },
+    {
+      heading: 'How it works',
+      paragraphs: [
+        'Each of the 6 deals runs 3 to 8 stages in one container, so the CRM, deal plan, sent emails and evidence persist. Facts from early stages are never repeated, and mid-stage messages change prices, dates and volumes the agent already committed to. The verifier holds the clock, CRM snapshots, sent-email hashes and kill state so the agent cannot rewrite them. A deal-killer zeroes that stage and every later one; smaller mistakes cost points and can be repaired.',
+        'Every model runs in three context modes on the same tasks and grader: fresh (new conversation each stage), resume (one conversation throughout) and specialized (fresh plus a role prompt per stage), which separates memory from judgment. Code checks CRM fields, recipients and values, and an LLM judge covers the rest; it matched our hand labels on all 62 calibration cases.',
+      ],
+    },
+    {
+      heading: 'My role',
+      paragraphs: [
+        'I built the results side.',
+      ],
+      bullets: [
+        { text: 'Results aggregation into per-model, per-mode, funnel-survival and per-deal tables, plus a reproduce guide' },
+        { text: 'Leaderboard polish: AE-bench naming and favicon, and task numbering on the dashboard' },
+        { text: 'View the leaderboard', href: 'https://aebench.vercel.app/' },
+      ],
+    },
+  ],
+
   helicity: [
     {
       heading: 'Overview',

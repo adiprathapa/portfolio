@@ -1,4 +1,4 @@
-import { type RefObject } from 'react'
+import { useState, type RefObject } from 'react'
 import { AnimatePresence, motion, useTransform, type MotionValue } from 'framer-motion'
 import { Sticker } from './Sticker'
 import { stickers } from '../../data/stickers'
@@ -20,6 +20,7 @@ interface LaptopLidProps {
 }
 
 export function LaptopLid({ lidRef, rotateX, scale, isLg, open, visualsReady, nextStickerZ, game }: LaptopLidProps) {
+  const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null)
   // Real-time metallic light sweep, aluminum rim glint, and hinge shadow driven by lid angle.
   const sheenY = useTransform(rotateX, [74, 0], ['-65%', '75%'])
   const sheenOpacity = useTransform(rotateX, [74, 42, 14, 0], [0.18, 0.85, 0.42, 0])
@@ -131,12 +132,45 @@ export function LaptopLid({ lidRef, rotateX, scale, isLg, open, visualsReady, ne
             </div>
           ))}
 
-          {!game.finished && game.roundAccuracy === null && (
+          {!game.finished && (
             <div
               className="absolute z-50"
-              style={{ inset: '3%', cursor: 'crosshair', borderRadius: 8 }}
-              onClick={game.placeAt}
+              style={{ inset: '3%', cursor: game.roundAccuracy === null ? 'crosshair' : 'pointer', borderRadius: 8 }}
+              onClick={(e) => {
+                if (game.roundAccuracy !== null) {
+                  game.nextRound()
+                } else {
+                  game.placeAt(e)
+                }
+              }}
+              onMouseMove={(e) => {
+                const lid = lidRef.current
+                if (!lid) return
+                const rect = lid.getBoundingClientRect()
+                setHoverPos({
+                  x: ((e.clientX - rect.left) / rect.width) * 100,
+                  y: ((e.clientY - rect.top) / rect.height) * 100,
+                })
+              }}
+              onMouseLeave={() => setHoverPos(null)}
             />
+          )}
+
+          {/* Subtle cursor-following ghost of the current sticker before placing */}
+          {!game.finished && game.roundAccuracy === null && hoverPos && game.rounds[game.round] && (
+            <div
+              className="pointer-events-none absolute z-40"
+              style={{
+                left: `${hoverPos.x}%`,
+                top: `${hoverPos.y}%`,
+                width: game.rounds[game.round].style.width as string,
+                transform: `translate(-50%, -50%)${game.rounds[game.round].rotation ? ` rotate(${game.rounds[game.round].rotation}deg)` : ''}`,
+                opacity: 0.42,
+                filter: 'drop-shadow(0 4px 10px rgba(6, 113, 164, 0.25))',
+              }}
+            >
+              <img src={game.rounds[game.round].src} className="h-auto w-full" alt="" />
+            </div>
           )}
 
           {/* Scored rounds sit where the player put them, until the reveal. */}
@@ -175,21 +209,67 @@ export function LaptopLid({ lidRef, rotateX, scale, isLg, open, visualsReady, ne
 
           <AnimatePresence>
             {game.roundAccuracy !== null && !game.finished && game.lastClick && (
-              <motion.div
-                className="pointer-events-none absolute"
-                style={{
-                  left: `${game.lastClick.x}%`,
-                  top: `${game.lastClick.y}%`,
-                  width: game.rounds[game.round].style.width as string,
-                  translateX: '-50%',
-                  translateY: '-50%',
-                }}
-                initial={{ opacity: 0, scale: 0.5, rotate: game.rounds[game.round].rotation ?? 0 }}
-                animate={{ opacity: 1, scale: 1, rotate: game.rounds[game.round].rotation ?? 0 }}
-                transition={{ duration: 0.35, ease: 'easeOut' }}
-              >
-                <img src={game.rounds[game.round].src} className="h-auto w-full" alt="" />
-              </motion.div>
+              <>
+                {/* True target ghost outline so you see how close you landed */}
+                <motion.div
+                  key={`reveal-target-${game.round}`}
+                  className="pointer-events-none absolute z-30 rounded-lg"
+                  style={{
+                    ...game.rounds[game.round].style,
+                    transform: game.rounds[game.round].rotation
+                      ? `rotate(${game.rounds[game.round].rotation}deg)`
+                      : undefined,
+                    outline: '2px dashed rgba(56, 189, 248, 0.85)',
+                    outlineOffset: 4,
+                  }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 0.45 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  <img src={game.rounds[game.round].src} className="h-auto w-full" alt="" />
+                </motion.div>
+
+                <motion.div
+                  key={`reveal-guess-${game.round}`}
+                  className="pointer-events-none absolute z-40"
+                  style={{
+                    left: `${game.lastClick.x}%`,
+                    top: `${game.lastClick.y}%`,
+                    width: game.rounds[game.round].style.width as string,
+                    translateX: '-50%',
+                    translateY: '-50%',
+                  }}
+                  initial={{ opacity: 0, scale: 0.5, rotate: game.rounds[game.round].rotation ?? 0 }}
+                  animate={{ opacity: 1, scale: 1, rotate: game.rounds[game.round].rotation ?? 0 }}
+                  transition={{ duration: 0.25, ease: 'easeOut' }}
+                >
+                  <img src={game.rounds[game.round].src} className="h-auto w-full" alt="" />
+                </motion.div>
+
+                <motion.div
+                  key={`reveal-badge-${game.round}`}
+                  className="pointer-events-none absolute z-50 rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums text-white shadow-md"
+                  style={{
+                    left: `${game.lastClick.x}%`,
+                    top: `${Math.max(8, game.lastClick.y - 9)}%`,
+                    translateX: '-50%',
+                    translateY: '-50%',
+                    background:
+                      game.roundAccuracy >= 80
+                        ? '#10B981'
+                        : game.roundAccuracy >= 50
+                          ? '#0671A4'
+                          : '#F97316',
+                  }}
+                  initial={{ opacity: 0, y: 6, scale: 0.85 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  {game.roundAccuracy}%
+                </motion.div>
+              </>
             )}
           </AnimatePresence>
         </>

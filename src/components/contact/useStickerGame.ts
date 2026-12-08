@@ -5,8 +5,8 @@ import { recordArcadeScore } from '../../lib/arcadeScores'
 
 /** A click this far from the target (as a fraction of the lid diagonal) scores 0. */
 const MISS_RADIUS = 0.3
-/** Mobile has no Next button, so a scored round advances itself. */
-const MOBILE_ADVANCE_MS = 850
+/** Brief reveal after placing before auto-advancing to the next sticker. */
+const AUTO_ADVANCE_MS = 1100
 
 const ACCURACY_MESSAGES: [number, string][] = [
   [95, 'Perfect!'], [80, 'Great!'], [60, 'Good!'], [40, 'Not bad'], [20, 'Close-ish'],
@@ -98,10 +98,10 @@ export function useStickerGame(isLg: boolean, lidRef: React.RefObject<HTMLDivEle
   }, [round, rounds.length, scores])
 
   useEffect(() => {
-    if (isLg || roundAccuracy === null || finished) return
-    const id = window.setTimeout(nextRound, MOBILE_ADVANCE_MS)
+    if (roundAccuracy === null || finished) return
+    const id = window.setTimeout(nextRound, AUTO_ADVANCE_MS)
     return () => window.clearTimeout(id)
-  }, [isLg, roundAccuracy, finished, nextRound])
+  }, [roundAccuracy, finished, nextRound])
 
   const averageScore = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0
 

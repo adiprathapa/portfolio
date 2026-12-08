@@ -77,13 +77,7 @@ function RoundPrompt({ game, isLg }: { game: Game; isLg: boolean }) {
           })}
         </div>
       </div>
-      {game.roundAccuracy !== null && isLg ? (
-        <PillButton className="shrink-0 px-4 py-1.5" onClick={game.nextRound}>
-          {game.isLastRound ? 'Results' : 'Next'}
-        </PillButton>
-      ) : (
-        <CloseButton aria-label="Exit game" onClick={game.exit} />
-      )}
+      <CloseButton aria-label="Exit game" onClick={game.exit} />
     </div>
   )
 }

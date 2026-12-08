@@ -129,7 +129,7 @@ export function Hero() {
 
           <motion.p
             variants={heroChild}
-            className="mx-auto mb-3 max-w-md text-black md:mx-0"
+            className="mx-auto mb-6 max-w-md text-black md:mx-0"
             style={{
               // Pull the subtitle into the h1's reserved second line, scaled to
               // the heading so tall scripts (Telugu) still clear it on tablets.
@@ -141,17 +141,9 @@ export function Hero() {
             I'm a Computer Science student at Cornell University minoring in AI, building graph ML and full stack systems.
           </motion.p>
 
-          <motion.p
-            variants={heroChild}
-            className="mx-auto mb-6 max-w-md text-sm font-medium md:mx-0"
-            style={{ color: 'rgba(15, 23, 42, 0.78)' }}
-          >
-            Prev. Data Science Intern @ MITRE · Seeking SWE &amp; AI/ML internships &amp; co-ops
-          </motion.p>
-
           <motion.div
             variants={heroChild}
-            className="flex flex-wrap items-center justify-center gap-3 md:justify-start"
+            className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 md:justify-start"
           >
             <a
               href="#projects"
@@ -159,9 +151,11 @@ export function Hero() {
                 e.preventDefault()
                 announceHomeSectionNavigation('#projects')
                 scrollToSection('#projects')
+                const target = document.getElementById('projects-intro') ?? document.getElementById('projects')
+                target?.focus({ preventScroll: true })
                 posthog?.capture('hero_projects_cta_clicked')
               }}
-              className="group inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-medium transition-colors md:text-[15px]"
+              className="group inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-medium transition-colors sm:px-5 sm:py-2.5 sm:text-sm md:text-[15px]"
               style={{ backgroundColor: COLOR.primary, color: COLOR.white }}
               onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#055a84' }}
               onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = COLOR.primary }}
@@ -171,9 +165,9 @@ export function Hero() {
             </a>
 
             {[
-              { href: SITE.github, label: 'GitHub', icon: <GithubIcon size={18} />, external: true },
-              { href: SITE.linkedin, label: 'LinkedIn', icon: <LinkedInIcon size={18} />, external: true },
-              { href: `mailto:${SITE.email}`, label: 'Email', icon: <MailIcon size={18} />, external: false },
+              { href: SITE.github, label: 'GitHub', icon: <GithubIcon size={17} />, external: true },
+              { href: SITE.linkedin, label: 'LinkedIn', icon: <LinkedInIcon size={17} />, external: true },
+              { href: `mailto:${SITE.email}`, label: 'Email', icon: <MailIcon size={17} />, external: false },
             ].map((item) => (
               <a
                 key={item.label}
@@ -181,7 +175,7 @@ export function Hero() {
                 aria-label={item.label}
                 title={item.label}
                 {...(item.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-xl transition-colors"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl transition-colors sm:h-10 sm:w-10"
                 style={{
                   backgroundColor: 'rgba(255, 255, 255, 0.55)',
                   color: COLOR.primary,

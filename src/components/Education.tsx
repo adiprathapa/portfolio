@@ -46,8 +46,8 @@ function ListRow({ item, isActive, onClick, style }: {
       aria-expanded={isActive}
     >
       <span
-        className="block px-6 sm:px-7 lg:px-8"
-        style={{ paddingTop: isActive ? '2.694rem' : '2.444rem', paddingBottom: isActive ? '2.694rem' : '2.444rem' }}
+        className="block px-6 sm:px-7 lg:px-7"
+        style={{ paddingTop: isActive ? '1.5rem' : '1.25rem', paddingBottom: isActive ? '1.5rem' : '1.25rem' }}
       >
         <span className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6">
           <span
@@ -79,10 +79,10 @@ function ListRow({ item, isActive, onClick, style }: {
               transition={{ duration: 0.3, ease: [0.25, 0.1, 0.25, 1] }}
               className="block overflow-hidden"
             >
-              <span className="block pt-6">
-                <span className="block leading-relaxed" style={BODY_STYLE}>{item.degree}</span>
-                <span className="mt-5 block leading-relaxed" style={BODY_STYLE}>{item.description}</span>
-                <span className="mt-5 block space-y-5">
+              <span className="block pt-3.5">
+                <span className="block leading-snug" style={BODY_STYLE}>{item.degree}</span>
+                <span className="mt-2.5 block leading-snug" style={BODY_STYLE}>{item.description}</span>
+                <span className="mt-3.5 block space-y-3.5">
                   {item.bullets.map((bullet, idx) => {
                     const heading = idx === 0
                       ? (item.id === 'cornell' ? 'Coursework' : 'AP Coursework')
@@ -90,18 +90,18 @@ function ListRow({ item, isActive, onClick, style }: {
                     return (
                       <span key={bullet} className="block">
                         <span
-                          className="mb-2.5 block text-xs font-medium uppercase tracking-wider"
+                          className="mb-1.5 block text-[11px] font-medium uppercase tracking-wider"
                           style={{ color: COLOR.muted }}
                         >
                           {heading}
                         </span>
-                        <span className="flex flex-wrap gap-2">
+                        <span className="flex flex-wrap gap-1.5">
                           {bullet.split(',').map((entry) => {
                             const label = entry.trim()
                             return (
                               <TechPill
                                 key={label}
-                                className="rounded-xl px-2.5 py-1 text-xs font-medium leading-normal sm:text-sm"
+                                className="rounded-lg px-2 py-0.5 text-xs font-medium leading-normal"
                               >
                                 {label}
                               </TechPill>
@@ -218,7 +218,7 @@ export function Education() {
           <div className="lg:col-span-6" style={{ position: 'relative' }}>
             {ghosts}
             <div
-              className="flex flex-col gap-4"
+              className="flex flex-col gap-3"
               style={visualHeight > 0 ? { minHeight: Math.max(visualHeight, floor) } : undefined}
             >
               {education.map((item) => {

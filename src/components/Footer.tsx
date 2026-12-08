@@ -5,41 +5,32 @@ import { announceHomeSectionNavigation, goToHomeSection } from '../lib/homeSecti
 import { resourceLinks, sectionLinks, SITE } from '../data/site'
 
 const ZONES = [
-  { city: 'Ithaca, NY', note: 'Cornell', timeZone: 'America/New_York' },
-  { city: 'Omaha, NE', note: 'Nebraska', timeZone: 'America/Chicago' },
+  { city: 'Ithaca, NY', timeZone: 'America/New_York' },
+  { city: 'Omaha, NE', timeZone: 'America/Chicago' },
 ] as const
 
-function getClockParts(now: Date, timeZone: string) {
+const TICKS = Array.from({ length: 12 }, (_, i) => i)
+
+function getClockAngles(now: Date, timeZone: string) {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone,
     hour: 'numeric',
     minute: '2-digit',
     second: '2-digit',
     hour12: false,
-    timeZoneName: 'short',
   }).formatToParts(now)
 
   const read = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((p) => p.type === type)?.value ?? ''
+    Number(parts.find((p) => p.type === type)?.value ?? 0)
 
-  const hours24 = Number(read('hour')) % 24
-  const minutes = Number(read('minute'))
-  const seconds = Number(read('second'))
-  const tz = read('timeZoneName')
-
-  const time = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).format(now)
+  const hours24 = read('hour') % 24
+  const minutes = read('minute')
+  const seconds = read('second')
 
   return {
     hourAngle: ((hours24 % 12) + minutes / 60) * 30,
     minuteAngle: (minutes + seconds / 60) * 6,
     secondAngle: seconds * 6,
-    time,
-    tz,
   }
 }
 
@@ -52,66 +43,75 @@ function FooterClocks() {
   }, [])
 
   return (
-    <div className="video-footer__clocks" aria-label="Adi's time zones">
-      {ZONES.map(({ city, note, timeZone }) => {
-        const { hourAngle, minuteAngle, secondAngle, time, tz } = getClockParts(now, timeZone)
+    <div className="video-footer__clocks" aria-label="Local clocks for Ithaca, NY and Omaha, NE">
+      {ZONES.map(({ city, timeZone }) => {
+        const { hourAngle, minuteAngle, secondAngle } = getClockAngles(now, timeZone)
         return (
           <div key={timeZone} className="video-footer__clock">
             <svg
               className="video-footer__clock-face"
-              width="52"
-              height="52"
-              viewBox="0 0 56 56"
+              viewBox="0 0 100 100"
               fill="none"
               aria-hidden="true"
             >
-              <circle cx="28" cy="28" r="25.5" stroke="rgba(255, 255, 255, 0.28)" strokeWidth="1.5" />
-              <line x1="28" y1="6" x2="28" y2="9.5" stroke="rgba(255, 255, 255, 0.5)" strokeWidth="1.5" strokeLinecap="round" />
-              <line x1="50" y1="28" x2="46.5" y2="28" stroke="rgba(255, 255, 255, 0.5)" strokeWidth="1.5" strokeLinecap="round" />
-              <line x1="28" y1="50" x2="28" y2="46.5" stroke="rgba(255, 255, 255, 0.5)" strokeWidth="1.5" strokeLinecap="round" />
-              <line x1="6" y1="28" x2="9.5" y2="28" stroke="rgba(255, 255, 255, 0.5)" strokeWidth="1.5" strokeLinecap="round" />
+              <circle
+                cx="50"
+                cy="50"
+                r="47"
+                fill="rgba(255, 255, 255, 0.06)"
+                stroke="rgba(255, 255, 255, 0.34)"
+                strokeWidth="1.5"
+              />
+              {TICKS.map((i) => {
+                const major = i % 3 === 0
+                return (
+                  <line
+                    key={i}
+                    x1="50"
+                    y1={major ? '8' : '9.5'}
+                    x2="50"
+                    y2={major ? '14.5' : '12.5'}
+                    stroke={major ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.32)'}
+                    strokeWidth={major ? '1.8' : '1.2'}
+                    strokeLinecap="round"
+                    transform={`rotate(${i * 30} 50 50)`}
+                  />
+                )
+              })}
               <line
-                x1="28"
-                y1="28"
-                x2="28"
-                y2="16"
+                x1="50"
+                y1="50"
+                x2="50"
+                y2="27"
                 stroke="#ffffff"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                transform={`rotate(${hourAngle} 50 50)`}
+              />
+              <line
+                x1="50"
+                y1="50"
+                x2="50"
+                y2="18"
+                stroke="rgba(255, 255, 255, 0.92)"
                 strokeWidth="2"
                 strokeLinecap="round"
-                transform={`rotate(${hourAngle} 28 28)`}
+                transform={`rotate(${minuteAngle} 50 50)`}
               />
               <line
-                x1="28"
-                y1="28"
-                x2="28"
-                y2="11.5"
-                stroke="rgba(255, 255, 255, 0.9)"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                transform={`rotate(${minuteAngle} 28 28)`}
-              />
-              <line
-                x1="28"
-                y1="31"
-                x2="28"
-                y2="10.5"
+                x1="50"
+                y1="56"
+                x2="50"
+                y2="16"
                 stroke="#38BDF8"
-                strokeWidth="1.1"
+                strokeWidth="1.3"
                 strokeLinecap="round"
-                transform={`rotate(${secondAngle} 28 28)`}
+                transform={`rotate(${secondAngle} 50 50)`}
               />
-              <circle cx="28" cy="28" r="2.2" fill="#ffffff" />
+              <circle cx="50" cy="50" r="2.8" fill="#ffffff" />
             </svg>
 
-            <div className="video-footer__clock-meta">
-              <div className="video-footer__clock-time">
-                <span>{time}</span>
-                <span className="video-footer__clock-tz">{tz}</span>
-              </div>
-              <div className="video-footer__clock-place">
-                {city} &middot; {note}
-              </div>
-            </div>
+            <span className="video-footer__clock-city">{city}</span>
           </div>
         )
       })}

@@ -303,6 +303,8 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     vy.current = 0
     lastFrame.current = null
     facing.current = 1
+    moveLeft.current = false
+    moveRight.current = false
     wasGrounded.current = false
     lastGroundedAt.current = 0
     airJumpsLeft.current = 1
@@ -324,10 +326,14 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
 
     y.current = -CAPOO_H * 4
     x.current = window.innerWidth * 0.35
+    drawCapoo()
 
     const begin = () => {
+      drawCapoo()
       setPhaseSync('starting')
       schedule(() => {
+        placeOnFirstWord(PROJECT_SLUGS[0])
+        drawCapoo()
         runStartedAtRef.current = performance.now()
         safeUntilRef.current = performance.now() + 450
         initStarsForCard(PROJECT_SLUGS[0])
@@ -347,7 +353,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       }
     }
     requestAnimationFrame(() => placeAndStart())
-  }, [clearFlags, clearTimers, initStarsForCard, placeOnFirstWord, schedule, setPhaseSync, startCardRace])
+  }, [clearFlags, clearTimers, drawCapoo, initStarsForCard, placeOnFirstWord, schedule, setPhaseSync, startCardRace])
 
   useEffect(() => { restartRef.current = restart }, [restart])
   useEffect(() => { advanceRef.current = advanceToNextCard }, [advanceToNextCard])
@@ -708,9 +714,13 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
   }, [])
 
   const beginPlay = useCallback(() => {
+    moveLeft.current = false
+    moveRight.current = false
     placeOnFirstWord(PROJECT_SLUGS[0])
     vy.current = 0
     airJumpsLeft.current = 1
+    squash.current = 0
+    drawCapoo()
     starsByCard.current = {}
     starsCountRef.current = 0
     setStarsCollected(0)
@@ -721,7 +731,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     setElapsedMs(null)
     setPhaseSync('playing')
     startCardRace(0)
-  }, [initStarsForCard, placeOnFirstWord, setPhaseSync, startCardRace])
+  }, [drawCapoo, initStarsForCard, placeOnFirstWord, setPhaseSync, startCardRace])
 
   const showControls = isMobile && phase !== 'intro'
 

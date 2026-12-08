@@ -245,7 +245,16 @@
     comboEl.textContent = 'x1';
     timeEl.textContent = '0:00';
     bestEl.textContent = String(readLocalBest());
-    if (capooEl) capooEl.style.display = 'block';
+    if (capooEl) {
+      var startX = Math.max(82, Math.min(220, w * 0.21));
+      var capooW = w <= 760 ? 58 : 72;
+      var capooH = capooW * 0.76;
+      capooEl.style.display = 'block';
+      capooEl.style.opacity = '1';
+      capooEl.style.filter = 'drop-shadow(0 8px 10px rgba(6, 113, 164, 0.25))';
+      capooEl.style.transform =
+        'translate3d(' + (startX - capooW / 2).toFixed(1) + 'px, ' + (playerY - capooH / 2).toFixed(1) + 'px, 0) scale(-1, 1)';
+    }
     running = true;
     if (rafId) cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(loop);

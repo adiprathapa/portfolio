@@ -7,7 +7,7 @@ import { MobileMenu } from './MobileMenu'
 import { posthog } from '../lib/analytics'
 import { scrollToSection, sectionScrollTop } from '../lib/scrollToSection'
 import { warmCalendarPage } from '../lib/prefetch'
-import { sectionLinks, SITE } from '../data/site'
+import { navLinks, SITE } from '../data/site'
 import { COLOR, DESKTOP_BP, SHADOW } from '../lib/theme'
 import {
   announceHomeSectionNavigation,
@@ -198,15 +198,18 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
             </a>
 
             {/* Tighter spacing from 1024–1280 so links, CTA and avatar fit one line. */}
-            <nav className="hidden items-center gap-1 lg:flex xl:gap-6">
-              {sectionLinks.map((link) => {
-                const isActive = activeSection === link.href.slice(1)
+            <nav className="hidden items-center gap-1 lg:flex xl:gap-5">
+              {navLinks.map((link) => {
+                const isHash = link.href.startsWith('#')
+                const isActive = isHash
+                  ? activeSection === link.href.slice(1)
+                  : page === 'support' && link.href === SITE.support
                 return (
                   <a
                     key={link.href}
-                    href={isHome ? link.href : `/${link.href}`}
+                    href={isHash ? (isHome ? link.href : `/${link.href}`) : link.href}
                     onClick={(e) => handleNavClick(e, link.href)}
-                    className={`relative whitespace-nowrap rounded-xl px-2.5 py-1.5 text-[15px] font-medium transition-all duration-300 xl:px-4 xl:text-base ${
+                    className={`relative whitespace-nowrap rounded-xl px-2.5 py-1.5 text-[15px] font-medium transition-all duration-300 xl:px-3.5 xl:text-base ${
                       isActive ? 'bg-primary/10 text-primary' : 'text-heading hover:text-primary/70'
                     }`}
                   >
@@ -298,7 +301,7 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
       <MobileMenu
         isOpen={menuOpen}
         onClose={() => setMenuOpen(false)}
-        links={sectionLinks}
+        links={navLinks}
         onSectionLink={isHome ? undefined : goToHomeSection}
       />
     </>

@@ -29,6 +29,12 @@ export const sectionLinks: NavLink[] = [
   { label: 'Contact', href: '#contact' },
 ]
 
+/** Primary navbar links (homepage sections + top-level standalone pages). */
+export const navLinks: NavLink[] = [
+  ...sectionLinks,
+  { label: 'Support', href: SITE.support },
+]
+
 export const resourceLinks: NavLink[] = [
   { label: 'All projects', href: SITE.allProjects },
   { label: 'Anime', href: SITE.anime },

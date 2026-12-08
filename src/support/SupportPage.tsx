@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'framer-motion'
+import {
+  AnimatePresence,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+  useVelocity,
+} from 'framer-motion'
 import { ArrowIcon } from '../components/ui/icons'
 import { SITE } from '../data/site'
 import { posthog } from '../lib/analytics'
@@ -13,6 +21,7 @@ const DRINKS: Record<Drink, {
   liquidTop: string
   liquidMid: string
   liquidDeep: string
+  backWave: string
   foam: string
   steam: string
   caption: string
@@ -20,51 +29,73 @@ const DRINKS: Record<Drink, {
   coffee: {
     label: 'coffee',
     plural: 'coffees',
-    liquidTop: '#9A6B4C',
-    liquidMid: '#6E4730',
-    liquidDeep: '#4B2E1E',
+    liquidTop: '#9E6E4E',
+    liquidMid: '#704830',
+    liquidDeep: '#482B1B',
+    backWave: '#B48464',
     foam: '#EFE2D1',
-    steam: 'rgba(6, 113, 164, 0.35)',
-    caption: 'click the cup to pour',
+    steam: 'rgba(6, 113, 164, 0.28)',
+    caption: '',
   },
   matcha: {
     label: 'matcha',
     plural: 'matchas',
-    liquidTop: '#9BC572',
-    liquidMid: '#73A649',
-    liquidDeep: '#4E7A2E',
+    liquidTop: '#99C270',
+    liquidMid: '#70A347',
+    liquidDeep: '#4A752B',
+    backWave: '#B5D793',
     foam: '#E6F0D8',
-    steam: 'rgba(115, 166, 73, 0.45)',
+    steam: 'rgba(6, 113, 164, 0.28)',
     caption: 'cornell matcha club approved',
   },
 }
 
 const CUP_COUNTS = [1, 3, 5] as const
 
+// Seamless 180px-period wave paths (tiled across x = -40..500) for continuous liquid motion.
+const FRONT_WAVE_PATH =
+  'M -40 10 Q 5 0 50 10 T 140 10 T 230 10 T 320 10 T 410 10 T 500 10 L 500 220 L -40 220 Z'
+const FRONT_FOAM_PATH =
+  'M -40 10 Q 5 0 50 10 T 140 10 T 230 10 T 320 10 T 410 10 T 500 10 L 500 22 Q 455 32 410 22 T 320 22 T 230 22 T 140 22 T 50 22 T -40 22 Z'
+const BACK_WAVE_PATH =
+  'M -40 14 Q 5 23 50 14 T 140 14 T 230 14 T 320 14 T 410 14 T 500 14 L 500 220 L -40 220 Z'
+
 function InteractiveCup({
   drink,
   cups,
+  pourKey,
   onPour,
 }: {
   drink: Drink
   cups: number
+  pourKey: number
   onPour: () => void
 }) {
   const cardRef = useRef<HTMLButtonElement>(null)
   const reduceMotion = useReducedMotion()
-  const [pourCount, setPourCount] = useState(0)
 
   const mx = useMotionValue(0)
   const my = useMotionValue(0)
-  const rotateX = useSpring(useTransform(my, [-0.5, 0.5], [10, -10]), { stiffness: 220, damping: 22 })
-  const rotateY = useSpring(useTransform(mx, [-0.5, 0.5], [-12, 12]), { stiffness: 220, damping: 22 })
-  const slosh = useSpring(useTransform(mx, [-0.5, 0.5], [-6, 6]), { stiffness: 160, damping: 14 })
+  const mxVelocity = useVelocity(mx)
+
+  // Smooth 3D ceramic tilt.
+  const rotateX = useSpring(useTransform(my, [-0.5, 0.5], [11, -11]), { stiffness: 190, damping: 20 })
+  const rotateY = useSpring(useTransform(mx, [-0.5, 0.5], [-13, 13]), { stiffness: 190, damping: 20 })
+
+  // Liquid slosh reacts to both cursor position and sweep velocity.
+  const rawSlosh = useTransform([mx, mxVelocity], ([x, v]: number[]) => {
+    const clampedV = Math.max(-1.6, Math.min(1.6, v * 0.35))
+    return Math.max(-14, Math.min(14, x * 11 + clampedV * 7))
+  })
+  const slosh = useSpring(rawSlosh, { stiffness: 115, damping: 11, mass: 0.7 })
+
+  // Subtle dynamic ceramic sheen + shifting floor shadow synced to pointer.
+  const sheenX = useSpring(useTransform(mx, [-0.5, 0.5], [-16, 22]), { stiffness: 170, damping: 24 })
+  const shadowX = useSpring(useTransform(mx, [-0.5, 0.5], [10, -10]), { stiffness: 180, damping: 24 })
 
   const palette = DRINKS[drink]
-  // Liquid level rises with selected cup count (1 -> 48%, 3 -> 72%, 5 -> 92%).
-  const fillRatio = cups === 1 ? 0.52 : cups === 3 ? 0.74 : 0.92
-  // Cup interior spans y=118 (rim) to y=268 (base) -> 150px height.
-  const liquidY = 268 - fillRatio * 142
+  const fillRatio = cups === 1 ? 0.52 : cups === 3 ? 0.74 : 0.91
+  const liquidY = 266 - fillRatio * 140
 
   const handleMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (reduceMotion) return
@@ -79,46 +110,62 @@ function InteractiveCup({
     my.set(0)
   }
 
-  const handleClick = () => {
-    setPourCount((c) => c + 1)
-    onPour()
-  }
-
   return (
     <div className="flex flex-col items-center">
       <motion.button
         ref={cardRef}
         type="button"
-        onClick={handleClick}
+        onClick={onPour}
         onPointerMove={handleMove}
         onPointerLeave={handleLeave}
-        aria-label={`Pour more ${palette.label}`}
+        aria-label={`Pour ${palette.label}`}
         className="group relative cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0671A4]"
         style={{
-          perspective: 900,
+          perspective: 960,
           rotateX: reduceMotion ? 0 : rotateX,
           rotateY: reduceMotion ? 0 : rotateY,
           transformStyle: 'preserve-3d',
         }}
-        whileTap={reduceMotion ? undefined : { scale: 0.96 }}
-        transition={{ type: 'spring', stiffness: 360, damping: 22 }}
+        whileHover={reduceMotion ? undefined : { scale: 1.025 }}
+        whileTap={reduceMotion ? undefined : { scale: 0.97 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 22 }}
       >
         <svg
-          width="320"
-          height="320"
+          width="340"
+          height="330"
           viewBox="0 0 320 320"
           fill="none"
-          className="h-auto w-[250px] sm:w-[300px] lg:w-[340px]"
+          className="h-auto w-[260px] sm:w-[310px] lg:w-[350px]"
           aria-hidden="true"
         >
           <defs>
             <clipPath id="cup-interior">
               <path d="M76 116 L216 116 L202 254 C200 266 190 274 176 274 L116 274 C102 274 92 266 90 254 Z" />
             </clipPath>
+            <clipPath id="cup-body-clip">
+              <path d="M68 110 L224 110 L209 258 C207 273 194 282 178 282 L114 282 C98 282 85 273 83 258 Z" />
+            </clipPath>
             <linearGradient id="cup-liquid" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={palette.liquidTop} />
-              <stop offset="48%" stopColor={palette.liquidMid} />
-              <stop offset="100%" stopColor={palette.liquidDeep} />
+              <motion.stop
+                offset="0%"
+                animate={{ stopColor: palette.liquidTop }}
+                transition={{ duration: 0.55, ease: 'easeInOut' }}
+              />
+              <motion.stop
+                offset="48%"
+                animate={{ stopColor: palette.liquidMid }}
+                transition={{ duration: 0.55, ease: 'easeInOut' }}
+              />
+              <motion.stop
+                offset="100%"
+                animate={{ stopColor: palette.liquidDeep }}
+                transition={{ duration: 0.55, ease: 'easeInOut' }}
+              />
+            </linearGradient>
+            <linearGradient id="cup-sheen" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="rgba(255,255,255,0)" />
+              <stop offset="50%" stopColor="rgba(255,255,255,0.55)" />
+              <stop offset="100%" stopColor="rgba(255,255,255,0)" />
             </linearGradient>
             <radialGradient id="cup-shadow" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor="rgba(6, 113, 164, 0.22)" />
@@ -126,24 +173,39 @@ function InteractiveCup({
             </radialGradient>
           </defs>
 
-          {/* Soft floor shadow */}
-          <ellipse cx="148" cy="292" rx="84" ry="14" fill="url(#cup-shadow)" />
+          {/* Soft shifting floor shadow */}
+          <motion.ellipse
+            cx="148"
+            cy="294"
+            rx="84"
+            ry="13"
+            fill="url(#cup-shadow)"
+            style={{ x: reduceMotion ? 0 : shadowX }}
+          />
 
-          {/* Rising steam wisps */}
-          {!reduceMotion && [114, 146, 178].map((x, idx) => (
+          {/* Organic swaying steam wisps */}
+          {!reduceMotion && [
+            { x: 116, delay: 0, drift: 5 },
+            { x: 146, delay: 0.7, drift: -6 },
+            { x: 176, delay: 1.4, drift: 4 },
+          ].map(({ x, delay, drift }) => (
             <motion.path
-              key={`${drink}-${x}`}
-              d={`M ${x} 96 Q ${x - 9} 78 ${x} 60 T ${x} 26`}
+              key={x}
+              d={`M ${x} 96 C ${x - 10} 78 ${x + 10} 62 ${x - 4} 42 C ${x - 10} 32 ${x + 4} 22 ${x} 16`}
               stroke={palette.steam}
-              strokeWidth="4"
+              strokeWidth="3.5"
               strokeLinecap="round"
               fill="none"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: [0, 0.8, 0], y: [-2, -16, -26] }}
+              initial={{ opacity: 0, y: 12, x: 0 }}
+              animate={{
+                opacity: [0, 0.75, 0.5, 0],
+                y: [6, -8, -18, -28],
+                x: [0, drift, -drift * 0.5, drift * 0.4],
+              }}
               transition={{
-                duration: 2.6,
+                duration: 3.1,
                 repeat: Infinity,
-                delay: idx * 0.55,
+                delay,
                 ease: 'easeInOut',
               }}
             />
@@ -173,48 +235,103 @@ function InteractiveCup({
             strokeWidth="2"
           />
 
-          {/* Liquid interior with animated level + slosh */}
+          {/* Liquid interior: continuous dual-layer waves + velocity slosh + pour ripple */}
           <g clipPath="url(#cup-interior)">
             <motion.g
               animate={{ y: liquidY }}
-              transition={{ type: 'spring', stiffness: 120, damping: 18 }}
-              style={{ rotate: reduceMotion ? 0 : slosh, originX: '146px', originY: '0px' }}
+              transition={{ type: 'spring', stiffness: 95, damping: 14, mass: 0.9 }}
+              style={{
+                rotate: reduceMotion ? 0 : slosh,
+                originX: '146px',
+                originY: '8px',
+              }}
             >
-              <path
-                d="M40 8 Q 95 -6 146 8 T 252 8 L252 220 L40 220 Z"
-                fill="url(#cup-liquid)"
+              {/* Back translucent wave drifting right-to-left */}
+              <motion.path
+                d={BACK_WAVE_PATH}
+                animate={{
+                  fill: palette.backWave,
+                  x: reduceMotion ? 0 : [0, -180],
+                }}
+                transition={{
+                  fill: { duration: 0.55, ease: 'easeInOut' },
+                  x: { duration: 4.8, repeat: Infinity, ease: 'linear' },
+                }}
+                opacity="0.52"
               />
-              {/* Foam / crema layer */}
-              <path
-                d="M40 8 Q 95 -6 146 8 T 252 8 L252 22 Q 198 34 146 22 T 40 22 Z"
-                fill={palette.foam}
-                opacity="0.92"
-              />
+
+              {/* Front rich wave + crema/foam drifting left-to-right */}
+              <motion.g
+                animate={{ x: reduceMotion ? 0 : [-180, 0] }}
+                transition={{ duration: 3.4, repeat: Infinity, ease: 'linear' }}
+              >
+                <path d={FRONT_WAVE_PATH} fill="url(#cup-liquid)" />
+                <motion.path
+                  d={FRONT_FOAM_PATH}
+                  animate={{ fill: palette.foam }}
+                  transition={{ duration: 0.55, ease: 'easeInOut' }}
+                  opacity="0.92"
+                />
+              </motion.g>
             </motion.g>
 
-            {/* Subtle splash drops on click */}
+            {/* Subtle expanding surface ripple when pouring */}
             <AnimatePresence>
-              {!reduceMotion && pourCount > 0 && (
-                <motion.g
-                  key={pourCount}
-                  initial={{ opacity: 0.9, y: liquidY - 24, scale: 0.6 }}
-                  animate={{ opacity: 0, y: liquidY - 58, scale: 1.15 }}
+              {!reduceMotion && pourKey > 0 && (
+                <motion.ellipse
+                  key={`ripple-${pourKey}`}
+                  cx="146"
+                  cy={liquidY + 12}
+                  rx="14"
+                  ry="4"
+                  stroke={palette.foam}
+                  strokeWidth="2.2"
+                  fill="none"
+                  initial={{ scaleX: 0.4, scaleY: 0.5, opacity: 0.85 }}
+                  animate={{ scaleX: 3.6, scaleY: 1.5, opacity: 0 }}
                   exit={{ opacity: 0 }}
-                  transition={{ duration: 0.55, ease: 'easeOut' }}
-                >
-                  <circle cx="126" cy="0" r="4" fill={palette.foam} />
-                  <circle cx="148" cy="-8" r="5" fill={palette.liquidTop} />
-                  <circle cx="168" cy="-2" r="3.5" fill={palette.foam} />
-                </motion.g>
+                  transition={{ duration: 0.65, ease: 'easeOut' }}
+                  style={{ originX: '146px', originY: `${liquidY + 12}px` }}
+                />
               )}
             </AnimatePresence>
           </g>
 
-          {/* Subtle glass highlight on mug */}
+          {/* Silky pour stream briefly entering from above the rim */}
+          <AnimatePresence>
+            {!reduceMotion && pourKey > 0 && (
+              <motion.path
+                key={`stream-${pourKey}`}
+                d={`M 146 68 L 146 ${liquidY + 14}`}
+                stroke={palette.liquidTop}
+                strokeWidth="7"
+                strokeLinecap="round"
+                initial={{ pathLength: 0, opacity: 0.85 }}
+                animate={{ pathLength: [0, 1, 1], opacity: [0.85, 0.85, 0] }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.48, ease: 'easeInOut' }}
+              />
+            )}
+          </AnimatePresence>
+
+          {/* Pointer-reactive ceramic specular sheen */}
+          <g clipPath="url(#cup-body-clip)" pointerEvents="none">
+            <motion.rect
+              x="92"
+              y="108"
+              width="48"
+              height="180"
+              fill="url(#cup-sheen)"
+              style={{ x: reduceMotion ? 0 : sheenX }}
+              opacity="0.55"
+            />
+          </g>
+
+          {/* Subtle glass highlight on mug edge */}
           <path
             d="M84 128 L94 252"
-            stroke="rgba(255, 255, 255, 0.7)"
-            strokeWidth="5"
+            stroke="rgba(255, 255, 255, 0.72)"
+            strokeWidth="4.5"
             strokeLinecap="round"
           />
 
@@ -228,13 +345,35 @@ function InteractiveCup({
             stroke="rgba(6, 113, 164, 0.22)"
             strokeWidth="2"
           />
-          <ellipse cx="146" cy="110" rx="68" ry="6" fill={palette.foam} opacity="0.55" />
+          <motion.ellipse
+            cx="146"
+            cy="110"
+            rx="68"
+            ry="6"
+            animate={{ fill: palette.foam }}
+            transition={{ duration: 0.55, ease: 'easeInOut' }}
+            opacity="0.55"
+          />
         </svg>
       </motion.button>
 
-      <p className="mt-1 text-xs font-medium tracking-wide" style={{ color: COLOR.muted }}>
-        {palette.caption}
-      </p>
+      <div className="mt-1.5 flex h-5 items-center justify-center">
+        <AnimatePresence mode="wait">
+          {palette.caption && (
+            <motion.p
+              key={palette.caption}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.25, ease: 'easeOut' }}
+              className="text-xs font-medium tracking-wide"
+              style={{ color: PRIMARY.a75 }}
+            >
+              {palette.caption}
+            </motion.p>
+          )}
+        </AnimatePresence>
+      </div>
     </div>
   )
 }
@@ -242,16 +381,23 @@ function InteractiveCup({
 export function SupportPage() {
   const [drink, setDrink] = useState<Drink>('coffee')
   const [cups, setCups] = useState<number>(1)
+  const [pourKey, setPourKey] = useState<number>(0)
 
   useEffect(() => {
     posthog?.capture('support_page_viewed')
   }, [])
+
+  const selectCups = (count: number) => {
+    setCups(count)
+    setPourKey((k) => k + 1)
+  }
 
   const cycleCups = () => {
     setCups((current) => {
       const idx = CUP_COUNTS.indexOf(current as (typeof CUP_COUNTS)[number])
       return CUP_COUNTS[(idx + 1) % CUP_COUNTS.length]
     })
+    setPourKey((k) => k + 1)
   }
 
   const palette = DRINKS[drink]
@@ -323,7 +469,7 @@ export function SupportPage() {
                   <button
                     key={count}
                     type="button"
-                    onClick={() => setCups(count)}
+                    onClick={() => selectCups(count)}
                     className="cursor-pointer rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
                     style={{
                       backgroundColor: active ? COLOR.primary : 'transparent',
@@ -366,7 +512,7 @@ export function SupportPage() {
         </div>
 
         <div className="flex justify-center lg:col-span-6">
-          <InteractiveCup drink={drink} cups={cups} onPour={cycleCups} />
+          <InteractiveCup drink={drink} cups={cups} pourKey={pourKey} onPour={cycleCups} />
         </div>
       </div>
     </div>

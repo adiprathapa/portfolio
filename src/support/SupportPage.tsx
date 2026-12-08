@@ -696,13 +696,13 @@ export function SupportPage() {
             </div>
           </div>
 
-          <div className="mt-7 flex flex-wrap items-center gap-5">
+          <div className="mt-7 flex flex-wrap items-center gap-3">
             <a
               href={SITE.buyMeACoffee}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => posthog?.capture('support_bmc_clicked', { drink, cups })}
-              className="group inline-flex min-w-[186px] items-center justify-center gap-2 rounded-xl px-5 py-3 font-medium tabular-nums transition-colors"
+              className="group inline-flex min-w-[186px] items-center justify-center gap-2 rounded-xl border border-transparent px-5 py-3 font-medium tabular-nums transition-colors"
               style={{ backgroundColor: COLOR.primary, color: COLOR.white, boxShadow: SHADOW.button }}
               onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#055a84' }}
               onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = COLOR.primary }}
@@ -716,10 +716,25 @@ export function SupportPage() {
               href={SITE.github}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-sm font-medium underline decoration-[#0671A4]/40 underline-offset-4 transition-opacity hover:opacity-75"
-              style={{ color: COLOR.primary }}
+              onClick={() => posthog?.capture('support_github_clicked')}
+              className="group inline-flex min-w-[186px] items-center justify-center gap-2 rounded-xl border border-primary/25 bg-white/60 px-5 py-3 font-medium text-primary transition-all duration-200 hover:border-primary/45 hover:bg-white/85"
             >
-              Or star a repo on GitHub
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="transition-transform duration-200 group-hover:scale-110 group-hover:fill-primary/20"
+                aria-hidden="true"
+              >
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
+              <span>Star on GitHub</span>
+              <span className="sr-only"> (opens in a new tab)</span>
             </a>
           </div>
         </div>

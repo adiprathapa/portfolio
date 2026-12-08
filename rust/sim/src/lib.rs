@@ -260,3 +260,55 @@ pub extern "C" fn step_particles(count: usize, dt: f32, gravity: f32) -> usize {
     }
     alive
 }
+
+// ---------------------------------------------------------------------------
+// 3. 404 Lane Runner sinusoidal wave & track generator
+// ---------------------------------------------------------------------------
+const MAX_TRACK_PTS: usize = 160;
+static mut TRACK_YS: [f32; MAX_TRACK_PTS] = [0.0; MAX_TRACK_PTS];
+
+#[no_mangle]
+pub extern "C" fn track_ys_ptr() -> *const f32 {
+    core::ptr::addr_of!(TRACK_YS) as *const f32
+}
+
+#[inline(always)]
+fn lane_wave_y_inner(lane: i32, x_pos: f32, time_sec: f32, height: f32) -> f32 {
+    let mut gap = height * 0.14;
+    if gap < 70.0 {
+        gap = 70.0;
+    } else if gap > 104.0 {
+        gap = 104.0;
+    }
+    let idx = lane as f32;
+    let base = height * 0.5 + (idx - 1.0) * gap;
+    let wave = fast_sin(x_pos * 0.0045 - time_sec * 2.4 + idx * 1.45) * 6.5;
+    let micro = fast_cos(x_pos * 0.009 + time_sec * 1.6 - idx) * 2.2;
+    base + wave + micro
+}
+
+#[no_mangle]
+pub extern "C" fn runner_lane_wave(lane: i32, x_pos: f32, time_sec: f32, height: f32) -> f32 {
+    lane_wave_y_inner(lane, x_pos, time_sec, height)
+}
+
+#[no_mangle]
+pub extern "C" fn runner_fill_track(
+    lane: i32,
+    width: f32,
+    height: f32,
+    step_px: f32,
+    time_sec: f32,
+) -> usize {
+    let mut count = 0usize;
+    let mut sx = 0.0f32;
+    let limit = width + step_px;
+    unsafe {
+        while sx <= limit && count < MAX_TRACK_PTS {
+            TRACK_YS[count] = lane_wave_y_inner(lane, sx, time_sec, height);
+            sx += step_px;
+            count += 1;
+        }
+    }
+    count
+}

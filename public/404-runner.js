@@ -112,7 +112,25 @@
     return h / 2 + (idx - 1) * gap;
   }
 
+  var wasmSim = null;
+  if (typeof WebAssembly !== 'undefined') {
+    fetch('/sim.wasm')
+      .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
+      .then(function (buf) { return buf ? WebAssembly.instantiate(buf) : null; })
+      .then(function (res) {
+        if (!res) return;
+        var ex = res.instance.exports;
+        wasmSim = {
+          laneWave: ex.runner_lane_wave,
+          fillTrack: ex.runner_fill_track,
+          trackYs: new Float32Array(ex.memory.buffer, ex.track_ys_ptr(), 160),
+        };
+      })
+      .catch(function () {});
+  }
+
   function laneWaveY(idx, xPos, timeSec) {
+    if (wasmSim) return wasmSim.laneWave(idx, xPos, timeSec, h);
     var base = laneBaseY(idx);
     var wave = Math.sin(xPos * 0.0045 - timeSec * 2.4 + idx * 1.45) * 6.5;
     var micro = Math.cos(xPos * 0.009 + timeSec * 1.6 - idx) * 2.2;
@@ -120,7 +138,7 @@
   }
 
   function resize() {
-    var dpr = window.devicePixelRatio || 1;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
     w = window.innerWidth;
     h = window.innerHeight;
     canvas.width = Math.floor(w * dpr);
@@ -583,16 +601,26 @@
     }
     ctx.stroke();
 
-    // 3 fluid waving stream tracks
+    // 3 fluid waving stream tracks (batched in Rust/WASM when loaded)
     for (var li = 0; li < 3; li++) {
       var isActive = li === lane;
       var pulseBoost = lanePulse[li];
       ctx.beginPath();
       var step = 24;
-      for (var sx = 0; sx <= w + step; sx += step) {
-        var sy = laneWaveY(li, sx, elapsedSec);
-        if (sx === 0) ctx.moveTo(sx, sy);
-        else ctx.lineTo(sx, sy);
+      if (wasmSim) {
+        var count = wasmSim.fillTrack(li, w, h, step, elapsedSec);
+        var ys = wasmSim.trackYs;
+        for (var ti = 0; ti < count; ti++) {
+          var tx = ti * step;
+          if (ti === 0) ctx.moveTo(tx, ys[ti]);
+          else ctx.lineTo(tx, ys[ti]);
+        }
+      } else {
+        for (var sx = 0; sx <= w + step; sx += step) {
+          var sy = laneWaveY(li, sx, elapsedSec);
+          if (sx === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
       }
       ctx.strokeStyle = isActive
         ? 'rgba(6, 113, 164, ' + (0.28 + pulseBoost * 0.22).toFixed(2) + ')'

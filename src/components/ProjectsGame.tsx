@@ -27,6 +27,7 @@ import {
   wordRects,
 } from './platformer/level'
 import { useIsMobile } from '../hooks/useMediaQuery'
+import { recordArcadeScore } from '../lib/arcadeScores'
 import { COLOR, PRIMARY } from '../lib/theme'
 
 interface ScrollAnimation {
@@ -39,10 +40,28 @@ interface ScrollAnimation {
 export function ProjectsGame({ onExit }: { onExit: () => void }) {
   const [phase, setPhase] = useState<PlatformerPhase>('intro')
   const [flagsReached, setFlagsReached] = useState(0)
+  const [elapsedMs, setElapsedMs] = useState<number | null>(null)
   const isMobile = useIsMobile()
 
   const phaseRef = useRef<PlatformerPhase>('intro')
   const capooRef = useRef<HTMLDivElement>(null)
+  const runStartedAtRef = useRef<number>(0)
+  const safeUntilRef = useRef<number>(0)
+  const timersRef = useRef<number[]>([])
+
+  const clearTimers = useCallback(() => {
+    for (const id of timersRef.current) window.clearTimeout(id)
+    timersRef.current = []
+  }, [])
+
+  const schedule = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      timersRef.current = timersRef.current.filter((t) => t !== id)
+      fn()
+    }, ms)
+    timersRef.current.push(id)
+    return id
+  }, [])
 
   // Position and physics
   const x = useRef(0)
@@ -93,9 +112,12 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
 
   /** Starts the per-card race: the next card stacks in as the page scrolls. */
   const startCardRace = useCallback((idx: number) => {
+    const isLast = idx >= PROJECT_SLUGS.length - 1
+    const from = scrollYForCard(idx)
+    const to = isLast ? from + 260 : scrollYForCard(idx + 1)
     scrollAnim.current = {
-      from: scrollYForCard(idx),
-      to: scrollYForCard(idx + 1),
+      from,
+      to,
       startedAt: performance.now(),
       duration: CARD_TIME_MS,
     }
@@ -118,11 +140,13 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       duration: TELEPORT_MS,
     }
     // Hand control back to physics once the snap-scroll has settled.
-    window.setTimeout(() => {
+    schedule(() => {
+      if (phaseRef.current !== 'playing') return
       teleporting.current = false
+      safeUntilRef.current = performance.now() + 400
       startCardRace(nextIdx)
     }, TELEPORT_MS + 80)
-  }, [scrollYForCard, startCardRace])
+  }, [schedule, scrollYForCard, startCardRace])
 
   const clearFlags = useCallback(() => {
     reachedFlags.current.clear()
@@ -155,11 +179,13 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     const placeId = window.setTimeout(() => placeOnFirstWord(PROJECT_SLUGS[0]), 50)
     return () => {
       clearTimeout(placeId)
+      clearTimers()
       document.documentElement.classList.remove('capoo-game')
     }
-  }, [clearFlags, placeOnFirstWord, setPhaseSync])
+  }, [clearFlags, clearTimers, placeOnFirstWord, setPhaseSync])
 
   const restart = useCallback(() => {
+    clearTimers()
     window.scrollTo(0, railTop.current)
     cardIdx.current = 0
     reachedSlug.current = PROJECT_SLUGS[0]
@@ -171,6 +197,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     jumpHeld.current = false
     teleporting.current = false
     scrollAnim.current = null
+    setElapsedMs(null)
     clearFlags()
 
     // Park Capoo off screen until the spawn point resolves, so he does not
@@ -180,7 +207,9 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
 
     const begin = () => {
       setPhaseSync('starting')
-      window.setTimeout(() => {
+      schedule(() => {
+        runStartedAtRef.current = performance.now()
+        safeUntilRef.current = performance.now() + 400
         setPhaseSync('playing')
         startCardRace(0)
       }, START_DELAY_MS)
@@ -198,7 +227,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       }
     }
     requestAnimationFrame(() => placeAndStart())
-  }, [clearFlags, placeOnFirstWord, setPhaseSync, startCardRace])
+  }, [clearFlags, clearTimers, placeOnFirstWord, schedule, setPhaseSync, startCardRace])
 
   useEffect(() => { restartRef.current = restart }, [restart])
   useEffect(() => { advanceRef.current = advanceToNextCard }, [advanceToNextCard])
@@ -323,11 +352,15 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
         return
       }
 
-      // Horizontal movement
+      // Horizontal movement — clamp inside the active project card when visible
       let dx = 0
       if (moveLeft.current) dx -= MOVE_SPEED * dt
       if (moveRight.current) dx += MOVE_SPEED * dt
-      x.current = Math.max(20, Math.min(window.innerWidth - 20, x.current + dx))
+      const activeCard = findCard(slug)
+      const activeCardRect = activeCard?.getBoundingClientRect()
+      const minX = activeCardRect ? activeCardRect.left + CAPOO_W / 2 + 4 : 20
+      const maxX = activeCardRect ? activeCardRect.right - CAPOO_W / 2 - 4 : window.innerWidth - 20
+      x.current = Math.max(minX, Math.min(maxX, x.current + dx))
 
       // Coyote time: a buffered jump fires if he was grounded recently.
       if (jumpBufferedUntil.current >= t && t - lastGroundedAt.current <= COYOTE_MS) {
@@ -347,11 +380,12 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
         .filter((w) => w.key === slug)
         .sort((a, b) => a.top - b.top)
 
+      const footHalf = CAPOO_W * 0.35
       let landed = false
       if (vy.current >= 0) {
         for (const word of words) {
-          // Capoo's center must be over the word.
-          if (x.current < word.left + 1 || x.current > word.right - 1) continue
+          // Forgiving foot width overlap so grazing the edge of a word still lands.
+          if (x.current + footHalf < word.left || x.current - footHalf > word.right) continue
           if (prevY + CAPOO_H > word.top + LAND_TOLERANCE || nextY + CAPOO_H < word.top - 2) continue
           // Reject words buried under a later card.
           if (isWordCovered(word)) continue
@@ -379,8 +413,14 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
           reachedFlags.current.add(flag.key)
           flag.el.classList.add('flag-reached')
           setFlagsReached(reachedFlags.current.size)
-          if (flag.key === FINAL_PROJECT_SLUG) setPhaseSync('won')
-          else advanceRef.current()
+          if (flag.key === FINAL_PROJECT_SLUG) {
+            const totalMs = Math.max(3000, Math.round(performance.now() - runStartedAtRef.current))
+            setElapsedMs(totalMs)
+            recordArcadeScore('platformer', totalMs)
+            setPhaseSync('won')
+          } else {
+            advanceRef.current()
+          }
         }
         break
       }
@@ -389,16 +429,16 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       if (y.current + CAPOO_H < 0) setPhaseSync('dead-top')
 
       // Death: fell past the card's bottom edge — there is nothing beneath it.
-      const card = findCard(slug)
-      if (card) {
-        if (y.current > card.getBoundingClientRect().bottom - 4) setPhaseSync('dead-bottom')
+      if (activeCardRect) {
+        if (y.current > activeCardRect.bottom - 4) setPhaseSync('dead-bottom')
       } else if (y.current > window.innerHeight + 40) {
         setPhaseSync('dead-bottom')
       }
 
-      // Death: the race caught up and the next card is overlapping him.
+      // Death: the race caught up and the next card is overlapping him (with post-teleport grace).
       if (
         phaseRef.current === 'playing' &&
+        t > safeUntilRef.current &&
         !reachedFlags.current.has(slug) &&
         isNextCardTouching(slug, x.current, y.current, y.current + CAPOO_H)
       ) {
@@ -434,6 +474,9 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     // Re-place in case layout shifted while the intro was up.
     placeOnFirstWord(PROJECT_SLUGS[0])
     vy.current = 0
+    runStartedAtRef.current = performance.now()
+    safeUntilRef.current = performance.now() + 400
+    setElapsedMs(null)
     setPhaseSync('playing')
     startCardRace(0)
   }, [placeOnFirstWord, setPhaseSync, startCardRace])
@@ -517,7 +560,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       {isOver(phase) && (
         // Read during render on purpose: the run is over, so this ref is frozen.
         // eslint-disable-next-line react-hooks/refs
-        <PlatformerEnd phase={phase} reachedSlug={reachedSlug.current} onRestart={restart} onExit={onExit} />
+        <PlatformerEnd phase={phase} reachedSlug={reachedSlug.current} elapsedMs={elapsedMs} onRestart={restart} onExit={onExit} />
       )}
     </div>
   )

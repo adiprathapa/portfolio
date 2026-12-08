@@ -73,6 +73,13 @@ function GameMark({ id, active }: { id: ArcadeGameId; active: boolean }) {
           <path d="M13 3.5c2 0.8 3.2 2.2 3.8 4" opacity="0.6" />
         </svg>
       )}
+      {id === 'platformer' && (
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3.5 14.5h5M11.5 11.5h5" />
+          <circle cx="6.5" cy="9" r="2" fill="currentColor" stroke="none" />
+          <path d="M14 5.5v6M14 5.5l3 1.5-3 1.5" />
+        </svg>
+      )}
       {id === 'reflex' && (
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M11 2.5L5.5 11H10l-1 6.5L14.5 9H10l1-6.5Z" />
@@ -94,6 +101,7 @@ export function ArcadePage() {
     memory: [],
     stickers: [],
     throw: [],
+    platformer: [],
     reflex: [],
   })
 

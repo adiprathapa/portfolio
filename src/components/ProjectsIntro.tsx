@@ -126,23 +126,39 @@ export function ProjectsIntro() {
             apps that combine both.
           </p>
 
-          <motion.button
-            layout
-            transition={{ layout: { duration: 0.25, ease: [0.4, 0, 0.2, 1] } }}
-            onClick={() => (conveyorActive ? endConveyorGame() : setShowMemoryGame(true))}
-            className="flex shrink-0 cursor-pointer select-none items-center gap-2 self-center border-0 bg-transparent p-0 text-[10px] lg:self-auto lg:text-sm"
-            style={{ color: PRIMARY.a75 }}
-          >
-            <AnimatePresence mode="popLayout" initial={false}>
-              {conveyorActive ? (
-                <ToggleLabel id="end-game" icon={<CloseIcon size={16} className="size-3 lg:size-4" strokeWidth={2} />}>
-                  End Game
-                </ToggleLabel>
-              ) : (
-                <ToggleLabel id="matching-game" icon={<MatchingIcon />}>Matching</ToggleLabel>
-              )}
-            </AnimatePresence>
-          </motion.button>
+          <div className="flex shrink-0 items-center gap-4 self-center lg:self-auto">
+            <motion.button
+              layout
+              transition={{ layout: { duration: 0.25, ease: [0.4, 0, 0.2, 1] } }}
+              onClick={() => (conveyorActive ? endConveyorGame() : setShowMemoryGame(true))}
+              className="flex shrink-0 cursor-pointer select-none items-center gap-2 border-0 bg-transparent p-0 text-[10px] lg:text-sm"
+              style={{ color: PRIMARY.a75 }}
+            >
+              <AnimatePresence mode="popLayout" initial={false}>
+                {conveyorActive ? (
+                  <ToggleLabel id="end-game" icon={<CloseIcon size={16} className="size-3 lg:size-4" strokeWidth={2} />}>
+                    End Game
+                  </ToggleLabel>
+                ) : (
+                  <ToggleLabel id="matching-game" icon={<MatchingIcon />}>Matching</ToggleLabel>
+                )}
+              </AnimatePresence>
+            </motion.button>
+
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event('start-projects-platformer'))}
+              className="flex shrink-0 cursor-pointer select-none items-center gap-1.5 border-0 bg-transparent p-0 text-[10px] transition-opacity hover:opacity-75 lg:text-sm"
+              style={{ color: PRIMARY.a75 }}
+            >
+              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-3 lg:size-4">
+                <path d="M3.5 14.5h5M11.5 11.5h5" />
+                <circle cx="6.5" cy="9" r="2" fill="currentColor" stroke="none" />
+                <path d="M14 5.5v6M14 5.5l3 1.5-3 1.5" />
+              </svg>
+              <span>Platformer</span>
+            </button>
+          </div>
         </div>
       </div>
 

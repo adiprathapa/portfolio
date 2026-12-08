@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto'
  * - Strictly bounded storage (25 entries per game max; TTL on all RL keys)
  */
 
-type GameId = 'snake' | 'memory' | 'stickers' | 'throw' | 'reflex'
+type GameId = 'snake' | 'memory' | 'stickers' | 'throw' | 'platformer' | 'reflex'
 
 interface StoredEntry {
   id: string
@@ -38,12 +38,13 @@ interface ResLike {
   setHeader: (name: string, value: string) => void
 }
 
-const VALID_GAMES = new Set<GameId>(['snake', 'memory', 'stickers', 'throw', 'reflex'])
+const VALID_GAMES = new Set<GameId>(['snake', 'memory', 'stickers', 'throw', 'platformer', 'reflex'])
 const HIGHER_IS_BETTER: Record<GameId, boolean> = {
   snake: true,
   memory: false,
   stickers: true,
   throw: true,
+  platformer: false,
   reflex: false,
 }
 const SCORE_BOUNDS: Record<GameId, [number, number]> = {
@@ -51,6 +52,7 @@ const SCORE_BOUNDS: Record<GameId, [number, number]> = {
   memory: [1_000, 3_600_000],
   stickers: [1, 100],
   throw: [300, 150_000],
+  platformer: [3_000, 300_000],
   reflex: [80, 5_000],
 }
 const MAX_ENTRIES = 25

@@ -11,11 +11,11 @@ export const JUMP_VY = -460
 export const JUMP_CUT_VY = -180
 export const MOVE_SPEED = 200
 export const START_DELAY_MS = 900
-export const LAND_TOLERANCE = 10
-export const COYOTE_MS = 120
-export const JUMP_BUFFER_MS = 160
+export const LAND_TOLERANCE = 16
+export const COYOTE_MS = 140
+export const JUMP_BUFFER_MS = 180
 /** Per-card race timer: the page scrolls to the next card over this long. */
-export const CARD_TIME_MS = 12000
+export const CARD_TIME_MS = 15000
 export const TELEPORT_MS = 600
 
 /** Cards, words and flags are all tagged with the project's slug. */

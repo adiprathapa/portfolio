@@ -1,4 +1,4 @@
-export type ArcadeGameId = 'snake' | 'memory' | 'stickers' | 'throw' | 'reflex'
+export type ArcadeGameId = 'snake' | 'memory' | 'stickers' | 'throw' | 'platformer' | 'reflex'
 
 export interface LeaderboardEntry {
   id: string
@@ -71,6 +71,14 @@ export const ARCADE_GAMES: GameConfig[] = [
     formatScore: (speed) => `${speed.toLocaleString()} px/s`,
   },
   {
+    id: 'platformer',
+    title: 'Card Platformer',
+    shortTitle: 'Platformer',
+    playHref: '/#projects-platformer',
+    higherIsBetter: false,
+    formatScore: (ms) => `${(ms / 1000).toFixed(1)}s`,
+  },
+  {
     id: 'reflex',
     title: 'Podium Reflex',
     shortTitle: 'Reflex',
@@ -93,7 +101,7 @@ function emptyState(): LocalArcadeState {
   return {
     initials: 'YOU',
     entries: [],
-    plays: { snake: 0, memory: 0, stickers: 0, throw: 0, reflex: 0 },
+    plays: { snake: 0, memory: 0, stickers: 0, throw: 0, platformer: 0, reflex: 0 },
   }
 }
 
@@ -111,6 +119,7 @@ export function readArcadeState(): LocalArcadeState {
         memory: parsed.plays?.memory ?? 0,
         stickers: parsed.plays?.stickers ?? 0,
         throw: parsed.plays?.throw ?? 0,
+        platformer: parsed.plays?.platformer ?? 0,
         reflex: parsed.plays?.reflex ?? 0,
       },
     }

@@ -106,9 +106,10 @@ function outcomeBody(phase: PlatformerPhase, reachedSlug: string | null) {
   return 'Land on a platform, fall through the gaps — use ← → to find an opening.'
 }
 
-export function PlatformerEnd({ phase, reachedSlug, onRestart, onExit }: {
+export function PlatformerEnd({ phase, reachedSlug, elapsedMs, onRestart, onExit }: {
   phase: PlatformerPhase
   reachedSlug: string | null
+  elapsedMs: number | null
   onRestart: () => void
   onExit: () => void
 }) {
@@ -123,6 +124,11 @@ export function PlatformerEnd({ phase, reachedSlug, onRestart, onExit }: {
       </div>
       <div className="mb-5 max-w-md px-6 text-center text-sm" style={{ color: PRIMARY.a75 }}>
         {outcomeBody(phase, reachedSlug)}
+        {phase === 'won' && elapsedMs !== null && (
+          <span className="mt-1 block font-mono font-semibold" style={{ color: COLOR.primary }}>
+            Time: {(elapsedMs / 1000).toFixed(1)}s
+          </span>
+        )}
       </div>
       <div className="flex gap-3">
         <PillButton onClick={(e) => { e.stopPropagation(); onRestart() }}>
@@ -138,6 +144,14 @@ export function PlatformerEnd({ phase, reachedSlug, onRestart, onExit }: {
           Exit
         </PillButton>
       </div>
+      <a
+        href="/arcade?game=platformer"
+        onClick={(e) => e.stopPropagation()}
+        className="mt-4 text-xs underline decoration-[#0671A4]/40 underline-offset-2 transition-opacity hover:opacity-70"
+        style={{ color: COLOR.primary }}
+      >
+        View Arcade leaderboard
+      </a>
     </div>
   )
 }

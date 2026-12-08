@@ -137,6 +137,11 @@ export function sectionScrollTop(href: string) {
     }
   }
 
+  if (href === '#projects-platformer') {
+    const rail = document.getElementById('projects-rail')
+    if (rail) return documentTop(rail)
+  }
+
   if (href === '#github') {
     const target =
       document.getElementById('github') ??

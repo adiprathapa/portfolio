@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useMotionValueEvent, useScroll, useTransform } from 'framer-motion'
+import { useMotionValueEvent, useScroll, useSpring, useTransform } from 'framer-motion'
 import { ContactForm } from './contact/ContactForm'
 import { LaptopLid } from './contact/LaptopLid'
 import { StickerGamePanel } from './contact/StickerGamePanel'
@@ -97,12 +97,14 @@ export function Contact() {
   const stickerZ = useRef(50)
   const nextStickerZ = useCallback(() => ++stickerZ.current, [])
 
-  // The lid swings open as the section scrolls into view.
+  // The lid swings open on a spring-damped hinge as the section scrolls into view.
   const { scrollYProgress } = useScroll({ target: laptopRef, offset: ['start end', 'end start'] })
-  const rotateX = useTransform(scrollYProgress, [0, isLg ? 0.4 : 0.24], [70, 0], { clamp: true })
-  const scale = useTransform(scrollYProgress, [0, 0.4], [0.935, 1.1], { clamp: true })
+  const rawRotateX = useTransform(scrollYProgress, [0, isLg ? 0.42 : 0.26], [74, 0], { clamp: true })
+  const rawScale = useTransform(scrollYProgress, [0, 0.42], [0.92, 1.1], { clamp: true })
+  const rotateX = useSpring(rawRotateX, { stiffness: 150, damping: 24, mass: 0.75 })
+  const scale = useSpring(rawScale, { stiffness: 150, damping: 24, mass: 0.75 })
   const [laptopOpen, setLaptopOpen] = useState(false)
-  useMotionValueEvent(rotateX, 'change', (v) => setLaptopOpen(v <= 1))
+  useMotionValueEvent(rotateX, 'change', (v) => setLaptopOpen(v <= 1.5))
 
   const reservedHeight = useReservedPanelHeight(
     game.active ? gamePanelRef : gameButtonRef,

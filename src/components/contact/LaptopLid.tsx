@@ -1,5 +1,5 @@
 import { type RefObject } from 'react'
-import { AnimatePresence, motion, type MotionValue } from 'framer-motion'
+import { AnimatePresence, motion, useTransform, type MotionValue } from 'framer-motion'
 import { Sticker } from './Sticker'
 import { stickers } from '../../data/stickers'
 import type { useStickerGame } from './useStickerGame'
@@ -20,13 +20,65 @@ interface LaptopLidProps {
 }
 
 export function LaptopLid({ lidRef, rotateX, scale, isLg, open, visualsReady, nextStickerZ, game }: LaptopLidProps) {
+  // Real-time metallic light sweep, aluminum rim glint, and hinge shadow driven by lid angle.
+  const sheenY = useTransform(rotateX, [74, 0], ['-65%', '75%'])
+  const sheenOpacity = useTransform(rotateX, [74, 42, 14, 0], [0.18, 0.85, 0.42, 0])
+  const rimOpacity = useTransform(rotateX, [74, 24, 0], [0.75, 0.35, 0])
+  const shadowScaleX = useTransform(rotateX, [74, 0], [0.84, 1.02])
+  const shadowOpacity = useTransform(rotateX, [74, 0], [0.55, 0.22])
+
   return (
-    <motion.div
-      ref={lidRef}
-      className="relative w-full"
-      style={{ maxWidth: '78rem', rotateX, scale, transformOrigin: 'center bottom', transformStyle: 'preserve-3d' }}
-    >
-      <img src="/macbook-lid.svg" alt="MacBook Air Midnight" className="h-auto w-full" />
+    <div className="relative w-full" style={{ maxWidth: '78rem', transformStyle: 'preserve-3d' }}>
+      {/* Dynamic cast shadow anchored beneath the hinge */}
+      <motion.div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 -bottom-3 h-7 w-[88%] -translate-x-1/2 rounded-full"
+        style={{
+          background: 'radial-gradient(ellipse at center, rgba(6, 20, 38, 0.65) 0%, rgba(6, 20, 38, 0) 72%)',
+          filter: 'blur(10px)',
+          scaleX: shadowScaleX,
+          opacity: shadowOpacity,
+        }}
+      />
+
+      <motion.div
+        ref={lidRef}
+        className="relative w-full"
+        style={{ rotateX, scale, transformOrigin: 'center bottom', transformStyle: 'preserve-3d' }}
+      >
+        <img src="/macbook-lid.svg" alt="MacBook Air Midnight" className="h-auto w-full" />
+
+        {/* Anodized aluminum specular reflection sweep as the lid swings upright */}
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none absolute overflow-hidden"
+          style={{
+            inset: '4.5% 3.5% 5% 3.5%',
+            borderRadius: '18px',
+            opacity: sheenOpacity,
+            zIndex: 45,
+          }}
+        >
+          <motion.div
+            className="absolute -inset-x-10 h-[140%]"
+            style={{
+              y: sheenY,
+              background:
+                'linear-gradient(120deg, transparent 22%, rgba(255,255,255,0.16) 44%, rgba(186,230,253,0.22) 50%, rgba(255,255,255,0.08) 58%, transparent 76%)',
+            }}
+          />
+        </motion.div>
+
+        {/* Subtle metallic edge highlight along the top lip while tilted */}
+        <motion.div
+          aria-hidden="true"
+          className="pointer-events-none absolute left-[6%] right-[6%] top-[4.4%] h-[2px] rounded-full"
+          style={{
+            opacity: rimOpacity,
+            zIndex: 46,
+            background: 'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.55) 35%, rgba(186,230,253,0.75) 50%, rgba(255,255,255,0.55) 65%, transparent 100%)',
+          }}
+        />
 
       {/* Rendered before the stickers so they always stack above it. */}
       <img
@@ -142,6 +194,7 @@ export function LaptopLid({ lidRef, rotateX, scale, isLg, open, visualsReady, ne
           </AnimatePresence>
         </>
       )}
-    </motion.div>
+      </motion.div>
+    </div>
   )
 }

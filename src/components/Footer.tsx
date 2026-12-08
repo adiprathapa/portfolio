@@ -22,11 +22,6 @@ export function Footer({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
     <footer className="video-footer">
       <div className="video-footer__inner">
         <div className="video-footer__content">
-          <div className="video-footer__brand-col">
-            <a href="/#top" className="video-footer__logo">{SITE.name}</a>
-            <p className="video-footer__tagline">CS &amp; AI at Cornell University</p>
-          </div>
-
           <div className="video-footer__columns">
             <nav aria-label="Footer navigation">
               <h3>Explore</h3>
@@ -59,9 +54,10 @@ export function Footer({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
         </div>
 
         <div className="video-footer__bottom">
+          <a href="/#top" className="video-footer__bottom-logo">{SITE.name}</a>
           <span>&copy; {new Date().getFullYear()} {SITE.name}. All rights reserved.</span>
           <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
-            Back to top &uarr;
+            Back to top
           </button>
         </div>
       </div>

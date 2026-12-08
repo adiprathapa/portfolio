@@ -246,30 +246,8 @@
     };
   }
 
-  function setupFooterBrand() {
-    var content = document.querySelector('.video-footer__content');
-    if (!content || content.querySelector('.video-footer__brand-col')) return;
-
-    var brandCol = document.createElement('div');
-    brandCol.className = 'video-footer__brand-col';
-    var logo = document.createElement('a');
-    logo.href = '/#top';
-    logo.className = 'video-footer__logo';
-    logo.textContent = 'Adi Prathapa';
-    var tagline = document.createElement('p');
-    tagline.className = 'video-footer__tagline';
-    tagline.textContent = 'CS & AI at Cornell University';
-    brandCol.appendChild(logo);
-    brandCol.appendChild(tagline);
-    content.insertBefore(brandCol, content.firstChild);
-
-    var oldBottomLogo = document.querySelector('.video-footer__bottom-logo');
-    if (oldBottomLogo) oldBottomLogo.remove();
-  }
-
   function init() {
     setupHomeSectionLinks();
-    setupFooterBrand();
     var el = document.querySelector('.video-footer__word');
     if (!el) return;
     setupVideoLoading(el);

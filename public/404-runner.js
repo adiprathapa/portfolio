@@ -34,10 +34,13 @@
   var waveCount = 0;
   var items = [];
   var trail = [];
+  var ghosts = [];
   var particles = [];
   var popups = [];
   var windLines = [];
   var lanePulse = [0, 0, 0];
+  var hopSquash = 0;
+  var sparkTimer = 0;
   var w = 0, h = 0;
   var pointerStartY = null;
 
@@ -200,6 +203,11 @@
   function setLane(nextLane) {
     var clamped = Math.max(0, Math.min(2, nextLane));
     if (clamped !== lane) {
+      var playerX = Math.max(82, Math.min(220, w * 0.21));
+      // Leave a soft motion ghost + dust puff where Capoo kicked off
+      ghosts.push({ x: playerX, y: playerY, life: 0.24, maxLife: 0.24 });
+      burst(playerX - 16, playerY + 12, 'rgba(6, 113, 164, 0.55)', 6);
+      hopSquash = 1;
       lane = clamped;
       lanePulse[lane] = 1;
     }
@@ -219,9 +227,12 @@
     lastSafeLane = 1;
     items = [];
     trail = [];
+    ghosts = [];
     particles = [];
     popups = [];
     windLines = [];
+    hopSquash = 0;
+    sparkTimer = 0;
     for (var i = 0; i < 14; i++) {
       windLines.push({ x: Math.random() * w, y: Math.random() * h, len: 36 + Math.random() * 70, spd: 180 + Math.random() * 240 });
     }
@@ -407,9 +418,37 @@
     var prevY = playerY;
     playerY += (targetY - playerY) * Math.min(1, dt * 16);
     playerVy = (playerY - prevY) / Math.max(0.001, dt);
+    hopSquash = Math.max(0, hopSquash - dt * 5.2);
+
+    // Emit extra motion ghosts when moving quickly between lanes
+    if (Math.abs(playerVy) > 260 && Math.random() < 0.45) {
+      ghosts.push({ x: playerX, y: playerY, life: 0.2, maxLife: 0.2 });
+    }
+    for (var gi = ghosts.length - 1; gi >= 0; gi--) {
+      ghosts[gi].x -= (260 + lv * 35) * dt;
+      ghosts[gi].life -= dt;
+      if (ghosts[gi].life <= 0) ghosts.splice(gi, 1);
+    }
+
+    // Stream combo speed sparkles behind Capoo at x2 / x3
+    var multNow = comboMultiplier();
+    sparkTimer -= dt;
+    if (multNow >= 2 && sparkTimer <= 0) {
+      sparkTimer = multNow >= 3 ? 0.045 : 0.085;
+      particles.push({
+        x: playerX - 24,
+        y: playerY + (Math.random() - 0.5) * 26,
+        vx: -(140 + Math.random() * 110),
+        vy: (Math.random() - 0.5) * 36,
+        r: multNow >= 3 ? 3 : 2.2,
+        color: multNow >= 3 ? '#EAB308' : '#38BDF8',
+        life: 0.34,
+        maxLife: 0.34,
+      });
+    }
 
     // Smooth ribbon trail behind Capoo
-    trail.push({ x: playerX - 10, y: playerY + 4 });
+    trail.push({ x: playerX - 18, y: playerY + 4 });
     if (trail.length > 34) trail.shift();
     for (var ti = 0; ti < trail.length; ti++) trail[ti].x -= (340 + lv * 40) * dt;
 
@@ -543,21 +582,42 @@
       ctx.stroke();
     }
 
-    // Smooth curved flow ribbon behind Capoo
+    // Smooth curved flow ribbon behind Capoo (turns golden at x3 combo!)
     if (trail.length > 2) {
       for (var k = 1; k < trail.length; k++) {
-        var alpha = (k / trail.length) * 0.36;
+        var alpha = (k / trail.length) * (multNow >= 3 ? 0.52 : 0.36);
         ctx.beginPath();
         ctx.moveTo(trail[k - 1].x, trail[k - 1].y);
         ctx.lineTo(trail[k].x, trail[k].y);
-        ctx.strokeStyle = shield
+        ctx.strokeStyle = multNow >= 3
+          ? 'rgba(234, 179, 8, ' + alpha.toFixed(2) + ')'
+          : shield
           ? 'rgba(26, 159, 212, ' + (alpha * 1.4).toFixed(2) + ')'
           : 'rgba(6, 113, 164, ' + alpha.toFixed(2) + ')';
-        ctx.lineWidth = 2 + (k / trail.length) * 4;
+        ctx.lineWidth = 2 + (k / trail.length) * (multNow >= 3 ? 5.5 : 4);
         ctx.lineCap = 'round';
         ctx.stroke();
       }
     }
+
+    // Soft lane-switch ghost afterimages
+    for (var gj = 0; gj < ghosts.length; gj++) {
+      var gh = ghosts[gj];
+      var ga = (gh.life / gh.maxLife) * 0.24;
+      ctx.fillStyle = multNow >= 3
+        ? 'rgba(234, 179, 8, ' + ga.toFixed(2) + ')'
+        : 'rgba(56, 189, 248, ' + ga.toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.ellipse(gh.x, gh.y, 24, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Grounded contact shadow under Capoo (shrinks slightly mid-hop)
+    var hopDist = Math.min(1, Math.abs(targetY - playerY) / 70);
+    ctx.fillStyle = 'rgba(6, 113, 164, ' + (0.18 * (1 - hopDist * 0.6)).toFixed(2) + ')';
+    ctx.beginPath();
+    ctx.ellipse(playerX, playerY + 23, 24 * (1 - hopDist * 0.3), 5.5 * (1 - hopDist * 0.3), 0, 0, Math.PI * 2);
+    ctx.fill();
 
     // Shield bubble around Capoo
     if (shield) {
@@ -567,7 +627,7 @@
       ctx.strokeStyle = 'rgba(6, 113, 164, 0.55)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(0, 0, 34, 0, Math.PI * 2);
+      ctx.arc(0, 0, 38, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.restore();
@@ -607,13 +667,24 @@
     ctx.globalAlpha = 1;
     ctx.restore();
 
-    // Sync animated Capoo GIF sprite
+    // Sync animated running Capoo sprite (flipped right, bouncy stride, squash & stretch, combo glow)
     if (capooEl) {
-      var tilt = Math.max(-16, Math.min(16, playerVy * 0.032));
+      var capooW = w <= 760 ? 58 : 72;
+      var capooH = capooW * 0.76;
+      var strideBob = Math.sin(elapsedSec * (11 + lv * 2.5)) * 2.6;
+      var tilt = Math.max(-18, Math.min(18, playerVy * 0.032));
+      var stretchY = 1 + hopSquash * 0.16;
+      var stretchX = 1 - hopSquash * 0.1;
       var blink = t < invulnUntil && Math.floor(t / 80) % 2 === 0 ? 0.45 : 1;
       capooEl.style.opacity = String(blink);
+      capooEl.style.filter = multNow >= 3
+        ? 'drop-shadow(0 0 12px rgba(234, 179, 8, 0.65)) drop-shadow(0 6px 8px rgba(6, 113, 164, 0.22))'
+        : multNow >= 2
+        ? 'drop-shadow(0 0 10px rgba(56, 189, 248, 0.55)) drop-shadow(0 6px 8px rgba(6, 113, 164, 0.22))'
+        : 'drop-shadow(0 8px 10px rgba(6, 113, 164, 0.25))';
       capooEl.style.transform =
-        'translate3d(' + (playerX - 29).toFixed(1) + 'px, ' + (playerY - 26).toFixed(1) + 'px, 0) rotate(' + tilt.toFixed(1) + 'deg)';
+        'translate3d(' + (playerX - capooW / 2).toFixed(1) + 'px, ' + (playerY - capooH / 2 + strideBob).toFixed(1) + 'px, 0) ' +
+        'rotate(' + tilt.toFixed(1) + 'deg) scale(' + (-stretchX).toFixed(3) + ', ' + stretchY.toFixed(3) + ')';
     }
 
     rafId = requestAnimationFrame(loop);

@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { scrollToSection } from '../lib/scrollToSection'
 import { warmCalendarPage, warmDocument } from '../lib/prefetch'
 import { announceHomeSectionNavigation, goToHomeSection } from '../lib/homeSectionNavigation'
@@ -105,6 +105,28 @@ function FooterClocks() {
 
 export function Footer({ page = 'home' }: { page?: 'home' | 'projects' | 'anime' | 'support' | 'arcade' } = {}) {
   const isHome = page === 'home'
+  const footerRef = useRef<HTMLElement>(null)
+
+  // Tint html/body background to the footer blue while the footer is in view so
+  // iOS Safari's bottom toolbar and home-indicator area continue the blue seamlessly.
+  useEffect(() => {
+    const el = footerRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const setCanvas = (blue: boolean) => {
+      const color = blue ? '#1a7ba9' : ''
+      document.documentElement.style.backgroundColor = color
+      document.body.style.backgroundColor = color
+    }
+    const io = new IntersectionObserver(
+      (entries) => setCanvas(Boolean(entries[0]?.isIntersecting)),
+      { threshold: 0.02 },
+    )
+    io.observe(el)
+    return () => {
+      io.disconnect()
+      setCanvas(false)
+    }
+  }, [])
 
   const handleSectionClick = (href: string) => (e: MouseEvent<HTMLAnchorElement>) => {
     if (!href.startsWith('#')) return
@@ -118,7 +140,7 @@ export function Footer({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
   }
 
   return (
-    <footer className="video-footer">
+    <footer ref={footerRef} className="video-footer">
       <div className="video-footer__inner">
         <div className="video-footer__content">
           <FooterClocks />

@@ -362,11 +362,23 @@
     window.setInterval(update, 1000);
   }
 
+  function setupFooterSafeAreaTint() {
+    var footer = document.querySelector('.video-footer');
+    if (!footer || typeof IntersectionObserver === 'undefined') return;
+    var io = new IntersectionObserver(function (entries) {
+      var color = entries[0] && entries[0].isIntersecting ? '#1a7ba9' : '';
+      document.documentElement.style.backgroundColor = color;
+      document.body.style.backgroundColor = color;
+    }, { threshold: 0.02 });
+    io.observe(footer);
+  }
+
   function init() {
     var year = String(new Date().getFullYear());
     document.querySelectorAll('[data-year]').forEach(function (node) {
       node.textContent = year;
     });
+    setupFooterSafeAreaTint();
     setupFooterClocks();
     setupHomeSectionLinks();
     var el = document.querySelector('.video-footer__word');

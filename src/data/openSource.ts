@@ -45,11 +45,10 @@ export const contributions: Contribution[] = [
   {
     id: 'ccextractor',
     name: 'CCExtractor',
-    logoSrc: '/logo-ccextractor-shaded.png',
+    logoSrc: '/oss-logo-ccextractor.webp',
     description: 'Merged Jest test suites hardening the CCSync Tasks page UI, covering Reports toggle behavior and multi-select utilities.',
     prListUrl: prSearch('CCExtractor'),
-    logoFilter: 'grayscale(1) brightness(0.72) contrast(1.35)',
-    logoHoverFilter: 'brightness(0.55) contrast(1.55)',
+    logoFilter: 'grayscale(1)',
     logoBlendMode: 'normal',
   },
 ]

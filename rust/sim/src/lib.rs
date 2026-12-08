@@ -367,3 +367,22 @@ pub extern "C" fn sticker_accuracy(dx: f32, dy: f32, max_dist: f32) -> i32 {
     }
     (ratio * 100.0 + 0.5) as i32
 }
+
+/// Returns Euclidean release speed for Photo Toss using IEEE bit-seeded fast_sqrt.
+#[no_mangle]
+pub extern "C" fn toss_speed(vx: f32, vy: f32) -> f32 {
+    fast_sqrt(vx * vx + vy * vy)
+}
+
+/// Branch-light modular offset step for infinite marquee tracks.
+#[no_mangle]
+pub extern "C" fn marquee_step(offset: f32, delta: f32, half_width: f32) -> f32 {
+    if half_width <= 0.0 {
+        return offset;
+    }
+    let mut next = offset - delta;
+    if next <= -half_width {
+        next += half_width;
+    }
+    next
+}

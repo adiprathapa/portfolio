@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { majorTech, minorTech, type TechItem } from '../../data/tech'
 import { useCanHoverRef } from '../../hooks/useMediaQuery'
 import { TechCard } from './TechCard'
@@ -85,22 +85,42 @@ export function ProjectMarquee({ active }: { active: boolean }) {
     return () => ro.disconnect()
   }, [])
 
+  const groupsA = useMemo(() => buildGroups('a'), [])
+  const groupsB = useMemo(() => buildGroups('b'), [])
+
   useEffect(() => {
     if (!active) return
     const tick = () => {
+      if (document.hidden) {
+        raf.current = 0
+        return
+      }
       if (!paused.current) {
         if (halfWidth.current > 0) {
           offset.current -= BASE_SPEED * speedMultiplier.current
           if (offset.current <= -halfWidth.current) offset.current += halfWidth.current
         }
         if (trackRef.current) {
-          trackRef.current.style.transform = `translateX(${offset.current}px)`
+          trackRef.current.style.transform = `translate3d(${offset.current}px, 0, 0)`
         }
       }
       raf.current = requestAnimationFrame(tick)
     }
-    raf.current = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf.current)
+    const onVisibility = () => {
+      if (document.hidden && raf.current) {
+        cancelAnimationFrame(raf.current)
+        raf.current = 0
+      } else if (!document.hidden && !raf.current) {
+        raf.current = requestAnimationFrame(tick)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    if (!document.hidden) raf.current = requestAnimationFrame(tick)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      if (raf.current) cancelAnimationFrame(raf.current)
+      raf.current = 0
+    }
   }, [active])
 
   return (
@@ -110,8 +130,8 @@ export function ProjectMarquee({ active }: { active: boolean }) {
       onMouseLeave={() => { if (canHover.current) paused.current = false }}
     >
       <div ref={trackRef} className="flex w-max items-start gap-4" style={{ willChange: 'transform' }}>
-        <div ref={halfRef} className="flex shrink-0 items-start gap-4">{buildGroups('a')}</div>
-        <div className="flex shrink-0 items-start gap-4">{buildGroups('b')}</div>
+        <div ref={halfRef} className="flex shrink-0 items-start gap-4">{groupsA}</div>
+        <div className="flex shrink-0 items-start gap-4">{groupsB}</div>
       </div>
     </div>
   )

@@ -1,6 +1,7 @@
 .video-footer {
   color: rgba(244, 244, 244, 0.92);
   background: #1a7ba9;
+  padding-bottom: env(safe-area-inset-bottom);
   overflow: hidden;
 }
 
@@ -286,23 +287,31 @@
   .video-footer__bottom {
     grid-template-columns: 1fr auto;
     grid-template-areas: "logo btn" "copy copy";
-    row-gap: 0.6rem;
+    align-items: center;
+    row-gap: 0.5rem;
+    column-gap: 1rem;
     margin-top: 2rem;
-    font-size: 0.78rem;
+    padding-top: 1.25rem;
+    font-size: 0.8125rem;
+    line-height: 1.4;
   }
 
   .video-footer__bottom strong,
   .video-footer__bottom-logo {
-    font-size: 1.05rem;
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1.2;
     justify-self: start;
   }
 
   .video-footer__bottom button {
     justify-self: end;
-    font-size: 0.82rem;
+    font-size: 0.8125rem;
+    line-height: 1.2;
   }
 
   .video-footer__bottom span {
+    font-size: 0.8125rem;
     color: rgba(255, 255, 255, 0.72);
   }
 

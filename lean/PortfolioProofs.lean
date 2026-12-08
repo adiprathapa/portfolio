@@ -160,4 +160,79 @@ theorem damping_strictly_contracts (v : Nat) (hv : v ≥ 1) :
 theorem damping_zero_equilibrium : dampStep 0 = 0 := by
   rfl
 
+/-! ## 6. Sticker Placement Accuracy Bounds & Monotonicity (`rust/sim/src/lib.rs`) -/
+
+/-- Integer-scaled model of `sticker_accuracy(dist, maxDist) -> 0..100`. -/
+def stickerAccuracyNat (dist maxDist : Nat) : Nat :=
+  if maxDist = 0 then 0
+  else if dist ≥ maxDist then 0
+  else ((maxDist - dist) * 100) / maxDist
+
+/-- Sticker Placement accuracy is always bounded in `[0, 100]`. -/
+theorem sticker_accuracy_bounded (dist maxDist : Nat) :
+    stickerAccuracyNat dist maxDist ≤ 100 := by
+  unfold stickerAccuracyNat
+  split
+  · omega
+  · split
+    · omega
+    · exact Nat.div_le_of_le_mul (Nat.mul_le_mul_right 100 (Nat.sub_le maxDist dist) |> fun h => by
+        simpa [Nat.mul_comm] using h)
+
+private theorem nat_div_le_div {a b c : Nat} (h : a ≤ b) : a / c ≤ b / c := by
+  by_cases hc : c = 0
+  · subst hc; simp
+  · have hpos : 0 < c := Nat.pos_of_ne_zero hc
+    exact (Nat.le_div_iff_mul_le hpos).mpr (Nat.le_trans (Nat.div_mul_le_self a c) h)
+
+/-- Placing a sticker closer to the target (`d1 ≤ d2`) never lowers the score. -/
+theorem sticker_accuracy_monotone (d1 d2 maxDist : Nat) (h : d1 ≤ d2) :
+    stickerAccuracyNat d2 maxDist ≤ stickerAccuracyNat d1 maxDist := by
+  unfold stickerAccuracyNat
+  split
+  · exact Nat.le_refl 0
+  · split
+    · exact Nat.zero_le _
+    · split
+      · omega
+      · exact nat_div_le_div (Nat.mul_le_mul_right 100 (by omega))
+
+/-! ## 7. Contribution Snake Non-Reversal Guard (`useSnakeGame.ts`) -/
+
+inductive Dir | up | down | left | right
+  deriving DecidableEq
+
+def isOpposite : Dir → Dir → Bool
+  | .up, .down => true
+  | .down, .up => true
+  | .left, .right => true
+  | .right, .left => true
+  | _, _ => false
+
+def applyTurn (curr next : Dir) : Dir :=
+  if isOpposite curr next then curr else next
+
+/-- Applying a queued turn never reverses 180° into the snake's own neck. -/
+theorem snake_no_180_reversal (curr next : Dir) :
+    isOpposite curr (applyTurn curr next) = false := by
+  cases curr <;> cases next <;> decide
+
+/-! ## 8. Card Platformer Double-Jump Conservation (`ProjectsGame.tsx`) -/
+
+def MAX_JUMPS : Nat := 2
+
+def jumpStep (grounded : Bool) (pressed : Bool) (jumpsLeft : Nat) : Nat :=
+  if grounded then MAX_JUMPS
+  else if pressed && jumpsLeft > 0 then jumpsLeft - 1
+  else jumpsLeft
+
+/-- Starting from `jumpsLeft ≤ 2`, every physics tick preserves `jumpsLeft ≤ 2`. -/
+theorem platformer_jumps_bounded (grounded pressed : Bool) (jumpsLeft : Nat)
+    (h : jumpsLeft ≤ MAX_JUMPS) :
+    jumpStep grounded pressed jumpsLeft ≤ MAX_JUMPS := by
+  unfold jumpStep MAX_JUMPS at *
+  split
+  · omega
+  · split <;> omega
+
 end PortfolioProofs

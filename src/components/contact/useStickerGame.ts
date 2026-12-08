@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { stickersByRound } from '../../data/stickers'
 import { posthog } from '../../lib/analytics'
 import { recordArcadeScore } from '../../lib/arcadeScores'
+import { loadSimWasm, type SimWasm } from '../../lib/simWasm'
 
 /** A click this far from the target (as a fraction of the lid diagonal) scores 0. */
 const MISS_RADIUS = 0.3
@@ -36,6 +37,18 @@ export function useStickerGame(isLg: boolean, lidRef: React.RefObject<HTMLDivEle
   const [roundAccuracy, setRoundAccuracy] = useState<number | null>(null)
   const [finished, setFinished] = useState(false)
   const targetRefs = useRef<(HTMLDivElement | null)[]>([])
+  const wasmRef = useRef<SimWasm | null>(null)
+
+  useEffect(() => {
+    if (!active || wasmRef.current) return
+    let cancelled = false
+    void loadSimWasm().then((sim) => {
+      if (!cancelled && sim) wasmRef.current = sim
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [active])
 
   const rounds = useMemo(
     () => stickersByRound.map((s) => ({ ...s, style: s.position(isLg) })),
@@ -70,9 +83,12 @@ export function useStickerGame(isLg: boolean, lidRef: React.RefObject<HTMLDivEle
     const targetX = targetRect.left + targetRect.width / 2 - lidRect.left
     const targetY = targetRect.top + targetRect.height / 2 - lidRect.top
 
-    const distance = Math.hypot(clickX - targetX, clickY - targetY)
-    const lidDiagonal = Math.hypot(lidRect.width, lidRect.height)
-    const accuracy = Math.max(0, Math.round((1 - distance / (lidDiagonal * MISS_RADIUS)) * 100))
+    const dx = clickX - targetX
+    const dy = clickY - targetY
+    const maxDist = Math.hypot(lidRect.width, lidRect.height) * MISS_RADIUS
+    const accuracy = wasmRef.current
+      ? wasmRef.current.stickerAccuracy(dx, dy, maxDist)
+      : Math.max(0, Math.round((1 - Math.hypot(dx, dy) / maxDist) * 100))
     const placement = { x: (clickX / lidRect.width) * 100, y: (clickY / lidRect.height) * 100 }
 
     setLastClick(placement)

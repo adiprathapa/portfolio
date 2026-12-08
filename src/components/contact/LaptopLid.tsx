@@ -21,10 +21,10 @@ interface LaptopLidProps {
 
 export function LaptopLid({ lidRef, rotateX, scale, isLg, open, visualsReady, nextStickerZ, game }: LaptopLidProps) {
   const [hoverPos, setHoverPos] = useState<{ x: number; y: number } | null>(null)
-  // Real-time metallic light sweep, aluminum rim glint, and hinge shadow driven by lid angle.
-  const sheenY = useTransform(rotateX, [74, 0], ['-65%', '75%'])
-  const sheenOpacity = useTransform(rotateX, [74, 42, 14, 0], [0.18, 0.85, 0.42, 0])
-  const rimOpacity = useTransform(rotateX, [74, 24, 0], [0.75, 0.35, 0])
+  // Physically grounded overhead diffuse shading on anodized aluminum as the lid tilts upright.
+  const sheenY = useTransform(rotateX, [74, 0], ['-18%', '14%'])
+  const sheenOpacity = useTransform(rotateX, [74, 48, 20, 0], [0.55, 0.72, 0.35, 0.08])
+  const rimOpacity = useTransform(rotateX, [74, 30, 0], [0.42, 0.22, 0.06])
   const shadowScaleX = useTransform(rotateX, [74, 0], [0.84, 1.02])
   const shadowOpacity = useTransform(rotateX, [74, 0], [0.55, 0.22])
 
@@ -49,7 +49,7 @@ export function LaptopLid({ lidRef, rotateX, scale, isLg, open, visualsReady, ne
       >
         <img src="/macbook-lid.svg" alt="MacBook Air Midnight" className="h-auto w-full" />
 
-        {/* Anodized aluminum specular reflection sweep as the lid swings upright */}
+        {/* Soft matte anodized-aluminum overhead reflection beneath the stickers */}
         <motion.div
           aria-hidden="true"
           className="pointer-events-none absolute overflow-hidden"
@@ -57,27 +57,27 @@ export function LaptopLid({ lidRef, rotateX, scale, isLg, open, visualsReady, ne
             inset: '4.5% 3.5% 5% 3.5%',
             borderRadius: '18px',
             opacity: sheenOpacity,
-            zIndex: 45,
+            zIndex: 1,
           }}
         >
           <motion.div
-            className="absolute -inset-x-10 h-[140%]"
+            className="absolute inset-x-0 -top-[20%] h-[140%]"
             style={{
               y: sheenY,
               background:
-                'linear-gradient(120deg, transparent 22%, rgba(255,255,255,0.16) 44%, rgba(186,230,253,0.22) 50%, rgba(255,255,255,0.08) 58%, transparent 76%)',
+                'linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.05) 34%, rgba(255,255,255,0) 64%, rgba(0,0,0,0.16) 100%)',
             }}
           />
         </motion.div>
 
-        {/* Subtle metallic edge highlight along the top lip while tilted */}
+        {/* Subtle 1px machined-aluminum top edge highlight */}
         <motion.div
           aria-hidden="true"
-          className="pointer-events-none absolute left-[6%] right-[6%] top-[4.4%] h-[2px] rounded-full"
+          className="pointer-events-none absolute left-[6%] right-[6%] top-[4.5%] h-[1px] rounded-full"
           style={{
             opacity: rimOpacity,
-            zIndex: 46,
-            background: 'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.55) 35%, rgba(186,230,253,0.75) 50%, rgba(255,255,255,0.55) 65%, transparent 100%)',
+            zIndex: 1,
+            background: 'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.45) 30%, rgba(255,255,255,0.6) 50%, rgba(255,255,255,0.45) 70%, transparent 100%)',
           }}
         />
 

@@ -16,6 +16,9 @@ export interface SimWasm {
     ptrVx: number,
   ) => void
   stepParticles: (count: number, dt: number, gravity: number) => number
+  stickerAccuracy: (dx: number, dy: number, maxDist: number) => number
+  tossSpeed: (vx: number, vy: number) => number
+  marqueeStep: (offset: number, delta: number, halfWidth: number) => number
 }
 
 interface RawExports {
@@ -37,10 +40,13 @@ interface RawExports {
   ) => void
   particles_ptr: () => number
   step_particles: (count: number, dt: number, gravity: number) => number
+  sticker_accuracy: (dx: number, dy: number, maxDist: number) => number
+  toss_speed: (vx: number, vy: number) => number
+  marquee_step: (offset: number, delta: number, halfWidth: number) => number
 }
 
 const COLS = 36
-const MAX_PARTICLES = 128
+const MAX_PARTICLES = 256
 
 let cachedPromise: Promise<SimWasm | null> | null = null
 
@@ -70,6 +76,9 @@ export function loadSimWasm(): Promise<SimWasm | null> {
         liquidScrollKick: ex.liquid_scroll_kick,
         liquidStep: ex.liquid_step,
         stepParticles: ex.step_particles,
+        stickerAccuracy: ex.sticker_accuracy,
+        tossSpeed: ex.toss_speed,
+        marqueeStep: ex.marquee_step,
       }
     } catch {
       return null

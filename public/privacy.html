@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="What data adiprathapa.space collects, which services process it, and how to reach me about it." />
     <title>Adi Prathapa | Privacy</title>
     <link rel="canonical" href="https://www.adiprathapa.space/privacy.html" />
@@ -34,12 +34,12 @@
         --cta: #0671A4;
       }
       * { box-sizing: border-box; margin: 0; padding: 0; }
-      html, body { overscroll-behavior: none; }
+      html, body { overscroll-behavior: none; background: var(--bg); }
       body {
         font-family: 'Poppins', sans-serif;
         background: var(--bg);
         color: var(--ink);
-        min-height: 100vh;
+        min-height: 100dvh;
         display: flex;
         flex-direction: column;
       }
@@ -95,6 +95,7 @@
         top: 0;
         z-index: 1001;
         width: 100%;
+        padding-top: env(safe-area-inset-top);
         background-color: rgba(255, 255, 255, 0.8);
         backdrop-filter: blur(16px);
         -webkit-backdrop-filter: blur(16px);

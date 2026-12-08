@@ -480,9 +480,9 @@ h1, h2, h3, h4, h5, h6 {
   flex-direction: column;
   align-items: center;
   gap: 2.25rem;
-  width: min(100%, 1560px);
+  width: 100%;
   margin-inline: auto;
-  margin-top: clamp(2rem, 5vw, 5rem);
+  margin-top: clamp(2rem, 4vw, 3.5rem);
 }
 
 .video-footer__clocks {
@@ -663,8 +663,8 @@ h1, h2, h3, h4, h5, h6 {
     flex-direction: row;
     justify-content: space-between;
     align-items: flex-start;
-    margin-top: clamp(3.5rem, 5vw, 6rem);
-    padding-right: 79px;
+    margin-top: clamp(2.5rem, 4vw, 4rem);
+    padding-right: 0;
     padding-left: 0;
   }
 
@@ -685,7 +685,6 @@ h1, h2, h3, h4, h5, h6 {
 
   .video-footer__columns {
     gap: clamp(3rem, 6vw, 6rem);
-    transform: translateX(clamp(0px, 4vw, 71px));
   }
 
   .video-footer__columns nav,

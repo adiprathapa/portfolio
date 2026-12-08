@@ -216,36 +216,7 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
               })}
             </nav>
 
-            <div className="hidden items-center lg:flex" style={{ gap: '0.75rem' }}>
-              <a
-                href={SITE.support}
-                aria-label="Support"
-                title="Support"
-                onClick={() => posthog?.capture('nav_link_clicked', { section: 'support', from_page: page })}
-                className={`inline-flex h-9 w-9 items-center justify-center rounded-xl transition-colors duration-200 ${
-                  page === 'support'
-                    ? 'text-primary'
-                    : 'text-heading/65 hover:text-primary'
-                }`}
-              >
-                <svg
-                  width="17"
-                  height="17"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.65"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
-                  <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
-                  <line x1="6" y1="2" x2="6" y2="4" />
-                  <line x1="10" y1="2" x2="10" y2="4" />
-                  <line x1="14" y1="2" x2="14" y2="4" />
-                </svg>
-              </a>
+            <div className="hidden items-center lg:flex" style={{ gap: '0.85rem' }}>
               <RippleButton
                 className="px-4 py-1.5 text-base!"
                 rippleColor={COLOR.accent}

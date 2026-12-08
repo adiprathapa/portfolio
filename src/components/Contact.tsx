@@ -133,7 +133,8 @@ export function Contact() {
               <p className="max-w-lg leading-relaxed lg:mb-10" style={{ fontSize: TEXT.body, color: 'rgba(255, 255, 255, 0.9)' }}>
                 Have a project or opportunity in mind, or just want to connect? Email me at{' '}
                 <a href={`mailto:${SITE.email}`} className="text-white underline decoration-white/60 underline-offset-4 transition-opacity hover:opacity-80">{SITE.email}</a>, grab a slot on my{' '}
-                <a href={SITE.calendar} className="text-white underline decoration-white/60 underline-offset-4 transition-opacity hover:opacity-80">calendar</a>, or drop your email and I'll reach out.
+                <a href={SITE.calendar} className="text-white underline decoration-white/60 underline-offset-4 transition-opacity hover:opacity-80">calendar</a>,{' '}
+                <a href={SITE.support} className="text-white underline decoration-white/60 underline-offset-4 transition-opacity hover:opacity-80">buy me a coffee</a>, or drop your email and I'll reach out.
               </p>
             </div>
 

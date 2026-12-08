@@ -171,21 +171,46 @@ export function Sticker({ sticker, style, lidRef, disabled, active = true, onDro
     onMouseLeave: () => setHovered(false),
   }
 
-  // Measured on mount so a tooltip near the viewport edge shifts inward.
+  // Anchor tooltip consistently to the visible artwork's top-center across all stickers and viewports.
+  const visibleTopPct = insets
+    ? insets.top * 100
+    : parseFloat(String(sticker.hoverArea.top ?? '0')) || 0
+  const visibleBottomPct = insets
+    ? (1 - insets.bottom) * 100
+    : visibleTopPct + (parseFloat(String(sticker.hoverArea.height ?? '100')) || 100)
+  const visibleCenterXPct = insets
+    ? ((insets.left + (1 - insets.right)) / 2) * 100
+    : (parseFloat(String(sticker.hoverArea.left ?? '0')) || 0) +
+      (parseFloat(String(sticker.hoverArea.width ?? '100')) || 100) / 2
+
+  // Measured on mount so edge tooltips clamp cleanly inside the viewport (and flip below if near the top).
   const tooltipRef = useCallback((el: HTMLDivElement | null) => {
     if (!el) return
-    const offsetX = sticker.tooltipOffsetX ?? 0
-    el.style.left = '50%'
-    el.style.transform = `translateX(calc(-50% + ${offsetX}px))`
+    el.style.left = `${visibleCenterXPct}%`
+    el.style.bottom = `calc(${100 - visibleTopPct}% + 10px)`
+    el.style.top = 'auto'
+    el.style.transform = 'translateX(-50%)'
 
     const rect = el.getBoundingClientRect()
-    const pad = 8
+    const scaleX = el.offsetWidth ? rect.width / el.offsetWidth : 1
+    const pad = 12
+
+    if (rect.top < pad) {
+      el.style.bottom = 'auto'
+      el.style.top = `calc(${visibleBottomPct}% + 10px)`
+    }
+
     const viewport = document.documentElement.clientWidth
-    const shift = rect.left < pad ? pad - rect.left : rect.right > viewport - pad ? viewport - pad - rect.right : 0
-    if (shift === 0) return
-    el.style.left = `calc(50% + ${shift}px)`
-    el.style.transform = `translateX(calc(-50% + ${offsetX + shift}px))`
-  }, [sticker.tooltipOffsetX])
+    const shift =
+      rect.left < pad
+        ? pad - rect.left
+        : rect.right > viewport - pad
+          ? viewport - pad - rect.right
+          : 0
+    if (shift !== 0) {
+      el.style.transform = `translateX(calc(-50% + ${shift / scaleX}px))`
+    }
+  }, [visibleBottomPct, visibleCenterXPct, visibleTopPct])
 
   const peel = (keyframes: typeof PEEL_UP) => {
     if (peelRef.current) animate(peelRef.current, keyframes, PEEL_TIMING)
@@ -253,9 +278,9 @@ export function Sticker({ sticker, style, lidRef, disabled, active = true, onDro
           ref={tooltipRef}
           className="pointer-events-none absolute whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium"
           style={{
-            left: '50%',
-            transform: `translateX(calc(-50% + ${sticker.tooltipOffsetX ?? 0}px))`,
-            top: sticker.tooltipTop,
+            left: `${visibleCenterXPct}%`,
+            bottom: `calc(${100 - visibleTopPct}% + 10px)`,
+            transform: 'translateX(-50%)',
             zIndex: 9999,
             background: 'rgba(15,15,15,0.85)',
             color: '#fff',

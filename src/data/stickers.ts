@@ -38,10 +38,10 @@ export const stickers: Sticker[] = [
     hoverArea: area('5%', '2%', '96%', '89%'),
   },
   {
-    src: '/sticker-acsu.png', alt: "Riley's Way", gameName: "Riley's Way", round: 10,
-    label: "From Team Mentor Role at Riley's Way Retreat '26", tooltipTop: -56,
+    src: '/sticker-ai-evals.png', alt: 'AI Evals Hackathon', gameName: 'AI Evals', round: 10,
+    label: 'From AI Evals Hackathon', tooltipTop: -56,
     position: () => ({ bottom: 'calc(10% + 11px)', left: 'calc(55% - 13px)', width: '16%' }),
-    hoverArea: area('4%', '6%', '83%', '96%'),
+    hoverArea: area('4%', '4%', '92%', '92%'),
   },
   {
     src: '/sticker-tata.png', alt: 'Tata-Cornell Institute', gameName: 'Tata-Cornell', round: 11,

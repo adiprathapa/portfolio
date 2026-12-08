@@ -28,7 +28,6 @@ export interface GameConfig {
 }
 
 const STORAGE_KEY = 'adi-portfolio-arcade-v1'
-const MAX_LOCAL_ENTRIES_PER_GAME = 12
 
 export function formatMemoryDuration(ms: number): string {
   const secs = Math.max(0, ms) / 1000
@@ -146,32 +145,38 @@ export function getPersonalBest(state: LocalArcadeState, game: ArcadeGameId): Le
 }
 
 /**
- * Records a completed game run locally (and posts best-effort to `/api/leaderboard`
- * if a global backend is configured). Safe to call from any game hook.
+ * Records a completed game run if it beats the player's current personal best for
+ * that game (locally and best-effort to `/api/leaderboard`). Safe to call from any game hook.
  */
 export function recordArcadeScore(game: ArcadeGameId, score: number, meta?: string): LeaderboardEntry | null {
   if (!Number.isFinite(score) || score <= 0) return null
+  const rounded = Math.round(score)
   const state = readArcadeState()
+  const higher = GAME_BY_ID[game].higherIsBetter
+  const currentBest = getPersonalBest(state, game)
+  const isNewBest = !currentBest || (higher ? rounded > currentBest.score : rounded < currentBest.score)
+
+  const nextPlays = { ...state.plays, [game]: (state.plays[game] ?? 0) + 1 }
+  if (!isNewBest) {
+    writeArcadeState({ ...state, plays: nextPlays })
+    return currentBest
+  }
+
   const entry: LeaderboardEntry = {
     id: `local-${game}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     game,
     initials: state.initials,
-    score: Math.round(score),
+    score: rounded,
     meta,
     date: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
     source: 'you',
   }
 
   const others = state.entries.filter((e) => e.game !== game)
-  const forGame = sortLeaderboard(game, [...state.entries.filter((e) => e.game === game), entry]).slice(
-    0,
-    MAX_LOCAL_ENTRIES_PER_GAME,
-  )
-
   writeArcadeState({
     ...state,
-    entries: [...others, ...forGame],
-    plays: { ...state.plays, [game]: (state.plays[game] ?? 0) + 1 },
+    entries: [...others, entry],
+    plays: nextPlays,
   })
 
   if (typeof window !== 'undefined' && typeof fetch === 'function') {

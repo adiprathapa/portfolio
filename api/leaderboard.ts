@@ -126,6 +126,15 @@ export default async function handler(req: ReqLike, res: ResLike) {
 
     const key = `arcade:v1:${game}`
     const existing = await redisGet(key)
+    const higher = HIGHER_IS_BETTER[game]
+    const prev = existing.find((e) => e.initials === initials)
+    const isBetter = !prev || (higher ? score > prev.score : score < prev.score)
+
+    if (!isBetter) {
+      res.status(200).json({ mode: 'global', entries: existing })
+      return
+    }
+
     const entry: StoredEntry = {
       id: `g-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       game,
@@ -135,8 +144,16 @@ export default async function handler(req: ReqLike, res: ResLike) {
       date,
       source: 'global',
     }
-    const sorted = [...existing, entry]
-      .sort((a, b) => (HIGHER_IS_BETTER[game] ? b.score - a.score : a.score - b.score))
+    // Keep only each player's single best score on the board.
+    const byPlayer = new Map<string, StoredEntry>()
+    for (const item of [...existing, entry]) {
+      const curr = byPlayer.get(item.initials)
+      if (!curr || (higher ? item.score > curr.score : item.score < curr.score)) {
+        byPlayer.set(item.initials, item)
+      }
+    }
+    const sorted = [...byPlayer.values()]
+      .sort((a, b) => (higher ? b.score - a.score : a.score - b.score))
       .slice(0, MAX_ENTRIES)
 
     await redisSet(key, sorted)

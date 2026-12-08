@@ -113,18 +113,19 @@ export function ArcadePage() {
   const activeConfig = GAME_BY_ID[selectedGame]
 
   const boardEntries = useMemo(() => {
-    const mine = localState.entries.filter((e) => e.game === selectedGame)
     const remote = remoteMode === 'global' ? (remoteEntries[selectedGame] ?? []) : []
-    const seen = new Set<string>()
-    const combined: LeaderboardEntry[] = []
-    for (const entry of [...mine, ...remote]) {
-      const key = `${entry.initials}-${entry.score}-${entry.source}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      combined.push(entry)
+    const mine = localState.entries.filter((e) => e.game === selectedGame)
+    const higher = activeConfig.higherIsBetter
+    // Keep only each player's single best entry across global + local scores.
+    const byPlayer = new Map<string, LeaderboardEntry>()
+    for (const entry of [...remote, ...mine]) {
+      const curr = byPlayer.get(entry.initials)
+      if (!curr || (higher ? entry.score > curr.score : entry.score < curr.score)) {
+        byPlayer.set(entry.initials, entry)
+      }
     }
-    return sortLeaderboard(selectedGame, combined).slice(0, 10)
-  }, [localState.entries, remoteEntries, remoteMode, selectedGame])
+    return sortLeaderboard(selectedGame, [...byPlayer.values()]).slice(0, 10)
+  }, [activeConfig.higherIsBetter, localState.entries, remoteEntries, remoteMode, selectedGame])
 
   const commitInitials = () => {
     const updated = saveArcadeInitials(initialsInput)

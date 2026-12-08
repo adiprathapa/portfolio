@@ -22,16 +22,27 @@ function Stroke({ size = 16, strokeWidth = 1.8, children, ...props }: IconProps)
 }
 
 /**
- * Chevron that grows into a full arrow on hover. `hovered` drives it from
- * component state; omit it to let the parent's `group-hover` class do the work.
+ * Chevron (`>` or `<`) that grows into a full arrow on hover or click/active.
+ * `hovered` drives it from component state; omit it to let the parent's
+ * `group-hover` / `group-active` classes do the work.
  */
-export function ArrowIcon({ hovered, size = 14, ...props }: IconProps & { hovered?: boolean }) {
+export function ArrowIcon({
+  hovered,
+  direction = 'right',
+  size = 14,
+  ...props
+}: IconProps & { hovered?: boolean; direction?: 'left' | 'right' }) {
+  const isLeft = direction === 'left'
+  const chevronPath = isLeft ? 'M16 5l-7 7 7 7' : 'M8 5l7 7-7 7'
+  const shaftPath = isLeft ? 'M19 12H5' : 'M5 12h14'
+  const headPath = isLeft ? 'M12 19l-7-7 7-7' : 'M12 5l7 7-7 7'
+
   if (hovered === undefined) {
     return (
       <Stroke size={size} {...props}>
-        <path className="transition-opacity group-hover:opacity-0" d="M8 5l7 7-7 7" />
-        <path className="opacity-0 transition-opacity group-hover:opacity-100" d="M5 12h14" />
-        <path className="opacity-0 transition-opacity group-hover:opacity-100" d="M12 5l7 7-7 7" />
+        <path className="transition-opacity group-hover:opacity-0 group-active:opacity-0" d={chevronPath} />
+        <path className="opacity-0 transition-opacity group-hover:opacity-100 group-active:opacity-100" d={shaftPath} />
+        <path className="opacity-0 transition-opacity group-hover:opacity-100 group-active:opacity-100" d={headPath} />
       </Stroke>
     )
   }
@@ -39,11 +50,11 @@ export function ArrowIcon({ hovered, size = 14, ...props }: IconProps & { hovere
     <Stroke size={size} {...props}>
       {hovered ? (
         <>
-          <path d="M5 12h14" />
-          <path d="M12 5l7 7-7 7" />
+          <path d={shaftPath} />
+          <path d={headPath} />
         </>
       ) : (
-        <path d="M8 5l7 7-7 7" />
+        <path d={chevronPath} />
       )}
     </Stroke>
   )

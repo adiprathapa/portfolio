@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { motion, useMotionValueEvent, useScroll, useTransform, type MotionValue } from 'framer-motion'
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { motion, useScroll, useTransform, type MotionValue } from 'framer-motion'
 import { ProjectStackCard } from './ui/project-stack-card'
 import { ArrowIcon } from './ui/icons'
 import { Experience } from './Experience'
@@ -17,7 +17,7 @@ import { useIsMobile } from '../hooks/useMediaQuery'
 
 const cardCount = featuredProjects.length
 
-function StackCard({
+const StackCard = memo(function StackCard({
   project,
   index,
   cardProgress,
@@ -58,6 +58,7 @@ function StackCard({
         zIndex: index + 1,
         ...(isLast ? {} : { opacity: hideOpacity }),
         willChange: 'transform',
+        contain: 'layout style',
       }}
     >
       <ProjectStackCard
@@ -69,7 +70,7 @@ function StackCard({
       />
     </motion.div>
   )
-}
+})
 
 function readStickyPtPx() {
   const raw = getComputedStyle(document.documentElement)
@@ -93,8 +94,8 @@ function cardSpacing(cardH: number, mobile: boolean) {
 }
 
 /** How far Experience extends past the viewport once the cards have landed. */
-function experienceOverflow(cardH: number, experienceH: number) {
-  return Math.max(0, readStickyPtPx() + cardH + EXPERIENCE_GAP + experienceH - window.innerHeight)
+function experienceOverflow(cardH: number, experienceH: number, stickyPt: number) {
+  return Math.max(0, stickyPt + cardH + EXPERIENCE_GAP + experienceH - window.innerHeight)
 }
 
 export function Projects() {
@@ -102,18 +103,33 @@ export function Projects() {
   const cardHProbeRef = useRef<HTMLDivElement>(null)
   const experienceRef = useRef<HTMLDivElement>(null)
   const isMobile = useIsMobile(true)
-  const [activeCardIndex, setActiveCardIndex] = useState(0)
-  const [sectionHeight, setSectionHeight] = useState('calc(100dvh + clamp(8rem, 20dvh, 12rem))')
+  const [metrics, setMetrics] = useState(() => ({
+    cardH: typeof window !== 'undefined' ? fallbackCardHeight(window.innerWidth < DESKTOP_BP) : 500,
+    experienceH: FALLBACK_EXPERIENCE_H,
+    overflow: 0,
+    sectionHeight: 'calc(100dvh + clamp(8rem, 20dvh, 12rem))',
+  }))
 
   // Size the sticky rail from the same travel distance the cards animate over,
   // so Experience is never pulled up before the last card has landed.
+  // Cached in state on resize/layout changes only — zero DOM reads during scroll.
   useLayoutEffect(() => {
     const compute = () => {
       const mobile = window.innerWidth < DESKTOP_BP
-      const cardH = cardHProbeRef.current?.offsetHeight ?? fallbackCardHeight(mobile)
+      const cardH = cardHProbeRef.current?.offsetHeight || fallbackCardHeight(mobile)
       const travel = cardSpacing(cardH, mobile) * Math.max(0, cardCount - 1)
-      const experienceH = experienceRef.current?.offsetHeight ?? FALLBACK_EXPERIENCE_H
-      setSectionHeight(`${Math.ceil(window.innerHeight + travel + experienceOverflow(cardH, experienceH))}px`)
+      const experienceH = experienceRef.current?.offsetHeight || FALLBACK_EXPERIENCE_H
+      const stickyPt = readStickyPtPx()
+      const overflow = experienceOverflow(cardH, experienceH, stickyPt)
+      const sectionHeight = `${Math.ceil(window.innerHeight + travel + overflow)}px`
+      setMetrics((prev) =>
+        prev.cardH === cardH &&
+        prev.experienceH === experienceH &&
+        prev.overflow === overflow &&
+        prev.sectionHeight === sectionHeight
+          ? prev
+          : { cardH, experienceH, overflow, sectionHeight },
+      )
     }
     compute()
 
@@ -125,7 +141,7 @@ export function Projects() {
       lastWidth = window.innerWidth
       compute()
     }
-    window.addEventListener('resize', onResize)
+    window.addEventListener('resize', onResize, { passive: true })
     const ro = new ResizeObserver(compute)
     if (cardHProbeRef.current) ro.observe(cardHProbeRef.current)
     if (experienceRef.current) ro.observe(experienceRef.current)
@@ -137,18 +153,11 @@ export function Projects() {
 
   const { scrollYProgress } = useScroll({ target: containerRef, offset: ['start start', 'end end'] })
 
-  // Recomputed on every render from live layout, which is what keeps the rail
-  // in step with the cards as fonts settle and media loads.
-  /* eslint-disable react-hooks/refs */
-  const cardH = cardHProbeRef.current?.offsetHeight ?? fallbackCardHeight(isMobile)
-  const experienceH = experienceRef.current?.offsetHeight ?? FALLBACK_EXPERIENCE_H
-
+  const { cardH, overflow, sectionHeight } = metrics
   const spacing = cardSpacing(cardH, isMobile)
   // Scale the stagger with the card so mobile matches desktop's 28/500 ratio
   // instead of eating a disproportionate slice of the smaller card.
   const stagger = isMobile ? Math.max(14, Math.round(cardH * 0.056)) : 28
-  const overflow = experienceOverflow(cardH, experienceH)
-  /* eslint-enable react-hooks/refs */
 
   // Two-phase scroll over one sticky section: phase 1 stacks the cards, phase 2
   // lifts the whole group so Experience fills the viewport.
@@ -163,11 +172,6 @@ export function Projects() {
   // Both ride the phase-2 wrapper, so their gap to the last card stays constant.
   const experienceInsideY = useTransform(lastY, (y: number) => y + cardH + EXPERIENCE_GAP)
   const seeAllY = useTransform(lastY, (y: number) => y + cardH + 24)
-
-  useMotionValueEvent(cardProgress, 'change', (latest) => {
-    const nextIndex = clamp(Math.floor(latest * (cardCount - 1) + 0.001), 0, cardCount - 1)
-    setActiveCardIndex((current) => (current === nextIndex ? current : nextIndex))
-  })
 
   const [playingPlatformer, setPlayingPlatformer] = useState(false)
 
@@ -202,7 +206,7 @@ export function Projects() {
       <section id="projects" className="sticky top-16 h-[calc(100vh-4rem)] lg:top-0 lg:h-screen pt-[var(--project-sticky-pt)] px-6" style={{ clipPath: `inset(-200px 0px ${isMobile ? '-420px' : '-600px'} 0px)` }}>
         {/* Phase 2 wrapper: scrolls cards + Experience up together after
             the card animation ends, keeping the 48px gap constant. */}
-        <motion.div style={{ y: phase2Offset, position: 'relative' }}>
+        <motion.div style={{ y: phase2Offset, position: 'relative', willChange: 'transform' }}>
           <div className="relative z-[3]" style={{ maxWidth: isMobile ? 'calc(100vw - var(--mobile-card-inset))' : 1280, marginLeft: 'auto', marginRight: 'auto', height: isMobile ? 'var(--project-stack-card-h)' : 500, overflow: 'visible' }}>
             {featuredProjects.map((project, i) => (
               <StackCard
@@ -213,14 +217,14 @@ export function Projects() {
                 lastY={lastY}
                 spacing={spacing}
                 stagger={stagger}
-                interactive={i >= activeCardIndex && i <= activeCardIndex + 1}
+                interactive={!isMobile}
               />
             ))}
           </div>
           {/* See all projects: rides in the gap under the last card */}
           <motion.div
             className="pointer-events-none absolute inset-x-0 top-0 flex justify-center"
-            style={{ y: seeAllY, zIndex: cardCount + 1 }}
+            style={{ y: seeAllY, zIndex: cardCount + 1, willChange: 'transform' }}
           >
             <a
               href="/projects/"
@@ -244,6 +248,7 @@ export function Projects() {
               right: '-1.5rem',
               y: experienceInsideY,
               zIndex: cardCount + 1,
+              willChange: 'transform',
             }}
           >
             <div ref={experienceRef}>

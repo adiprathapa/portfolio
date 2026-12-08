@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Section } from './ui/section'
 import { GradientText } from './ui/gradient-text'
-import { ArrowLeftIcon, ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon } from './ui/icons'
+import { ArrowIcon } from './ui/icons'
 import {
   CARD_GAP,
   CARD_W,
@@ -29,7 +29,7 @@ function RailArrow({ side, label, onClick, children }: {
     <button
       aria-label={label}
       onClick={onClick}
-      className={`absolute ${side === 'left' ? 'left-[16px]' : 'right-[16px]'} top-1/2 z-30 flex -translate-y-1/2 cursor-pointer select-none items-center justify-center`}
+      className={`group absolute ${side === 'left' ? 'left-[16px]' : 'right-[16px]'} top-1/2 z-30 flex -translate-y-1/2 cursor-pointer select-none items-center justify-center`}
       style={{
         width: 48,
         height: 48,
@@ -56,7 +56,7 @@ function MobileArrow({ label, disabled, onClick, children }: {
 }) {
   return (
     <button
-      className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-full"
+      className="group flex h-10 w-10 cursor-pointer items-center justify-center rounded-full"
       style={{ backgroundColor: PRIMARY.a10, opacity: disabled ? 0.4 : 1, transition: 'opacity 0.2s' }}
       aria-label={label}
       disabled={disabled}
@@ -184,10 +184,10 @@ export function Experience() {
               style={{ width: '100vw', marginLeft: 'calc(-50vw + 50%)', overflow: 'hidden' }}
             >
               <RailArrow side="left" label="Previous experience" onClick={() => { advance(-1); stopRotation() }}>
-                <ChevronLeftIcon />
+                <ArrowIcon direction="left" size={20} strokeWidth={2.4} />
               </RailArrow>
               <RailArrow side="right" label="Next experience" onClick={() => { advance(1); stopRotation() }}>
-                <ChevronRightIcon />
+                <ArrowIcon direction="right" size={20} strokeWidth={2.4} />
               </RailArrow>
               <div
                 className="flex will-change-transform"
@@ -259,14 +259,14 @@ export function Experience() {
                   disabled={mobileIdx === 0}
                   onClick={() => setMobileIdx((i) => Math.max(0, i - 1))}
                 >
-                  <ArrowLeftIcon stroke={COLOR.primary} />
+                  <ArrowIcon direction="left" size={18} strokeWidth={2.4} stroke={COLOR.primary} />
                 </MobileArrow>
                 <MobileArrow
                   label="Next experience"
                   disabled={mobileIdx === TOTAL - 1}
                   onClick={() => setMobileIdx((i) => Math.min(TOTAL - 1, i + 1))}
                 >
-                  <ArrowRightIcon stroke={COLOR.primary} />
+                  <ArrowIcon direction="right" size={18} strokeWidth={2.4} stroke={COLOR.primary} />
                 </MobileArrow>
               </div>
             </div>

@@ -1,8 +1,8 @@
-import { useState, useRef, useEffect, useLayoutEffect, type CSSProperties, Fragment } from 'react'
+import { memo, useState, useRef, useEffect, useLayoutEffect, type CSSProperties, Fragment } from 'react'
 import { liveLink, projectPath, repoLink, type Project } from '../../data/projects'
 import { posthog } from '../../lib/analytics'
 import { warmDocument } from '../../lib/prefetch'
-import { ExternalLinkIcon } from './icons'
+import { ArrowIcon } from './icons'
 import { ProjectLogo } from './project-logo'
 import { TechPill } from './tech-pill'
 
@@ -45,7 +45,7 @@ interface ProjectStackCardProps {
   interactive?: boolean
 }
 
-export function ProjectStackCard({
+export const ProjectStackCard = memo(function ProjectStackCard({
   project,
   position,
   cardHeight = 'var(--project-card-h)',
@@ -281,7 +281,7 @@ export function ProjectStackCard({
                   href={live.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={BUTTON_CLASS}
+                  className={`group ${BUTTON_CLASS}`}
                   style={{
                     backgroundColor: 'transparent',
                     color: '#0671A4',
@@ -303,7 +303,7 @@ export function ProjectStackCard({
                       <span className="sm:hidden">Live</span>
                       <span className="hidden sm:inline">Live demo</span>
                     </span>
-                    <ExternalLinkIcon size={13} />
+                    <ArrowIcon size={13} />
                   </span>
                 </a>
               )}
@@ -397,4 +397,4 @@ export function ProjectStackCard({
       </div>
     </div>
   )
-}
+})

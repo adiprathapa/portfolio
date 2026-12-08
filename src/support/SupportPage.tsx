@@ -775,10 +775,11 @@ export function SupportPage() {
         <div className="lg:col-span-6">
           <a
             href="/"
-            className="inline-block text-sm font-medium transition-colors hover:text-primary"
+            className="group inline-flex items-center gap-1.5 text-sm font-medium transition-colors hover:text-primary"
             style={{ color: COLOR.body }}
           >
-            &larr; Home
+            <ArrowIcon direction="left" size={14} />
+            <span>Home</span>
           </a>
 
           <h1

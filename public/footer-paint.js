@@ -246,8 +246,94 @@
     };
   }
 
+  function setupFooterClocks() {
+    var content = document.querySelector('.video-footer__content');
+    if (!content || content.querySelector('.video-footer__clocks')) return;
+
+    var zones = [
+      { city: 'Ithaca, NY', note: 'Cornell', timeZone: 'America/New_York' },
+      { city: 'Omaha, NE', note: 'Nebraska', timeZone: 'America/Chicago' }
+    ];
+
+    var wrap = document.createElement('div');
+    wrap.className = 'video-footer__clocks';
+    wrap.setAttribute('aria-label', "Adi's time zones");
+
+    var refs = zones.map(function (z) {
+      var item = document.createElement('div');
+      item.className = 'video-footer__clock';
+      item.innerHTML =
+        '<svg class="video-footer__clock-face" width="52" height="52" viewBox="0 0 56 56" fill="none" aria-hidden="true">' +
+          '<circle cx="28" cy="28" r="25.5" stroke="rgba(255, 255, 255, 0.28)" stroke-width="1.5" />' +
+          '<line x1="28" y1="6" x2="28" y2="9.5" stroke="rgba(255, 255, 255, 0.5)" stroke-width="1.5" stroke-linecap="round" />' +
+          '<line x1="50" y1="28" x2="46.5" y2="28" stroke="rgba(255, 255, 255, 0.5)" stroke-width="1.5" stroke-linecap="round" />' +
+          '<line x1="28" y1="50" x2="28" y2="46.5" stroke="rgba(255, 255, 255, 0.5)" stroke-width="1.5" stroke-linecap="round" />' +
+          '<line x1="6" y1="28" x2="9.5" y2="28" stroke="rgba(255, 255, 255, 0.5)" stroke-width="1.5" stroke-linecap="round" />' +
+          '<line data-hand="hour" x1="28" y1="28" x2="28" y2="16" stroke="#ffffff" stroke-width="2" stroke-linecap="round" />' +
+          '<line data-hand="minute" x1="28" y1="28" x2="28" y2="11.5" stroke="rgba(255, 255, 255, 0.9)" stroke-width="1.5" stroke-linecap="round" />' +
+          '<line data-hand="second" x1="28" y1="31" x2="28" y2="10.5" stroke="#38BDF8" stroke-width="1.1" stroke-linecap="round" />' +
+          '<circle cx="28" cy="28" r="2.2" fill="#ffffff" />' +
+        '</svg>' +
+        '<div class="video-footer__clock-meta">' +
+          '<div class="video-footer__clock-time"><span data-time></span><span class="video-footer__clock-tz" data-tz></span></div>' +
+          '<div class="video-footer__clock-place">' + z.city + ' &middot; ' + z.note + '</div>' +
+        '</div>';
+      wrap.appendChild(item);
+      return {
+        timeZone: z.timeZone,
+        hour: item.querySelector('[data-hand="hour"]'),
+        minute: item.querySelector('[data-hand="minute"]'),
+        second: item.querySelector('[data-hand="second"]'),
+        time: item.querySelector('[data-time]'),
+        tz: item.querySelector('[data-tz]')
+      };
+    });
+
+    content.insertBefore(wrap, content.firstChild);
+
+    function tick() {
+      var now = new Date();
+      refs.forEach(function (r) {
+        var parts = new Intl.DateTimeFormat('en-US', {
+          timeZone: r.timeZone,
+          hour: 'numeric',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+          timeZoneName: 'short'
+        }).formatToParts(now);
+
+        function read(type) {
+          for (var i = 0; i < parts.length; i++) {
+            if (parts[i].type === type) return parts[i].value;
+          }
+          return '';
+        }
+
+        var h = Number(read('hour')) % 24;
+        var m = Number(read('minute'));
+        var s = Number(read('second'));
+
+        r.hour.setAttribute('transform', 'rotate(' + (((h % 12) + m / 60) * 30) + ' 28 28)');
+        r.minute.setAttribute('transform', 'rotate(' + ((m + s / 60) * 6) + ' 28 28)');
+        r.second.setAttribute('transform', 'rotate(' + (s * 6) + ' 28 28)');
+        r.time.textContent = new Intl.DateTimeFormat('en-US', {
+          timeZone: r.timeZone,
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true
+        }).format(now);
+        r.tz.textContent = read('timeZoneName');
+      });
+    }
+
+    tick();
+    window.setInterval(tick, 1000);
+  }
+
   function init() {
     setupHomeSectionLinks();
+    setupFooterClocks();
     var el = document.querySelector('.video-footer__word');
     if (!el) return;
     setupVideoLoading(el);

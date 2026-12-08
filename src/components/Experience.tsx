@@ -29,7 +29,7 @@ function RailArrow({ side, label, onClick, children }: {
     <button
       aria-label={label}
       onClick={onClick}
-      className={`absolute ${side === 'left' ? 'left-[16px]' : 'right-[16px]'} top-1/2 z-30 flex -translate-y-1/2 cursor-pointer items-center justify-center`}
+      className={`absolute ${side === 'left' ? 'left-[16px]' : 'right-[16px]'} top-1/2 z-30 flex -translate-y-1/2 cursor-pointer select-none items-center justify-center`}
       style={{
         width: 48,
         height: 48,
@@ -112,7 +112,6 @@ function useViewportWidth() {
 }
 
 export function Experience() {
-  const [activeId, setActiveId] = useState(experienceEntries[0].id)
   const [paused, setPaused] = useState(false)
   const [mobileIdx, setMobileIdx] = useState(0)
   const sectionRef = useRef<HTMLDivElement>(null)
@@ -128,7 +127,6 @@ export function Experience() {
     [rail.repeat],
   )
 
-  const activeIdx = Math.max(0, experienceEntries.findIndex((e) => e.id === activeId))
   const isMobileView = vw < 768
   // inset = 2*peek + 2*gap, split so the peek stays visible and the gap subtle.
   const mobileGap = inset / 6
@@ -137,13 +135,11 @@ export function Experience() {
   const stopRotation = useCallback(() => setPaused(true), [])
 
   const advance = useCallback((delta: 1 | -1) => {
-    setActiveId(experienceEntries[(activeIdx + delta + TOTAL) % TOTAL].id)
     rail.step(delta)
-  }, [activeIdx, rail])
+  }, [rail])
 
-  const selectCard = useCallback((realIdx: number) => {
-    rail.glideTo(realIdx)
-    setActiveId(experienceEntries[realIdx].id)
+  const selectCard = useCallback((visualIdx: number) => {
+    rail.goTo(visualIdx)
     stopRotation()
   }, [rail, stopRotation])
 
@@ -194,11 +190,16 @@ export function Experience() {
                 <ChevronRightIcon />
               </RailArrow>
               <div
-                className="flex"
+                className="flex will-change-transform"
                 style={{
                   gap: CARD_GAP,
-                  transform: `translateX(calc(max(1.5rem, (100vw - 80rem) / 2) - ${rail.visualIdx * (CARD_W + CARD_GAP)}px))`,
-                  transition: rail.skipTransition ? 'none' : 'transform 0.35s cubic-bezier(0.25, 0.1, 0.25, 1)',
+                  transform: `translate3d(calc(max(1.5rem, (100vw - 80rem) / 2) - ${rail.visualIdx * (CARD_W + CARD_GAP)}px), 0, 0)`,
+                  transition: rail.skipTransition ? 'none' : 'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+                onTransitionEnd={(e) => {
+                  if (e.target === e.currentTarget && e.propertyName === 'transform') {
+                    rail.onTransitionEnd()
+                  }
                 }}
               >
                 {displayEntries.map((item, i) => (
@@ -206,9 +207,10 @@ export function Experience() {
                     key={`card-${i}`}
                     item={item}
                     isActive={i === rail.visualIdx}
-                    onClick={() => selectCard(i % TOTAL)}
+                    onClick={() => selectCard(i)}
                     paused={!running}
                     rotationMs={ROTATION_MS}
+                    skipTransition={rail.skipTransition}
                   />
                 ))}
               </div>

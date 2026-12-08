@@ -22,7 +22,7 @@ const HEADING_SIZE = 'clamp(2rem, 5vw, 4.5rem)'
 const ZONE_PAD = 40
 const ZONE_BOTTOM_EXTRA = 200
 
-/** Dismisses the tooltip once the pointer leaves the heading plus its popover. */
+/** Dismisses the tooltip once the pointer leaves the heading plus its popover, or when the page scrolls. */
 function useTooltipDismiss(active: boolean, headingRef: React.RefObject<HTMLElement | null>, dismiss: () => void) {
   useEffect(() => {
     if (!active) return
@@ -36,8 +36,15 @@ function useTooltipDismiss(active: boolean, headingRef: React.RefObject<HTMLElem
         e.clientY <= rect.bottom + ZONE_BOTTOM_EXTRA
       if (!inZone) dismiss()
     }
+    const onScroll = () => dismiss()
     window.addEventListener('mousemove', onMouseMove)
-    return () => window.removeEventListener('mousemove', onMouseMove)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('blur', onScroll)
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('blur', onScroll)
+    }
   }, [active, headingRef, dismiss])
 }
 
@@ -72,7 +79,13 @@ export function Hero() {
   const effectsActive = useInView(sectionRef, { rootMargin: '120px 0px', threshold: 0.01 })
   const { displayText, current } = useTypewriter(greetings, tooltipActive || !effectsActive)
 
-  useTooltipDismiss(tooltipActive, headingRef, () => setTooltipActive(false))
+  const dismissTooltip = () => {
+    setTooltipActive(false)
+    setHeadingHovered(false)
+    setHoveredWordIndex(null)
+  }
+
+  useTooltipDismiss(tooltipActive || headingHovered, headingRef, dismissTooltip)
 
   return (
     <section

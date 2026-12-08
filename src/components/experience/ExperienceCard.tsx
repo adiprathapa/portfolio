@@ -121,10 +121,19 @@ interface CarouselCardProps {
   /** Hides the auto-advance progress bar. */
   paused: boolean
   rotationMs: number
+  /** Disables card transitions during silent infinite-rail recentering. */
+  skipTransition?: boolean
 }
 
-/** Desktop rail card: only the active one expands to the full detail block. */
-export function ExperienceCarouselCard({ item, isActive, onClick, paused, rotationMs }: CarouselCardProps) {
+/** Desktop rail card: keeps copy mounted for seamless transitions and reveals tech pills when active. */
+export function ExperienceCarouselCard({
+  item,
+  isActive,
+  onClick,
+  paused,
+  rotationMs,
+  skipTransition = false,
+}: CarouselCardProps) {
   const [hovered, setHovered] = useState(false)
 
   return (
@@ -135,7 +144,7 @@ export function ExperienceCarouselCard({ item, isActive, onClick, paused, rotati
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick() } }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      className="relative cursor-pointer overflow-hidden"
+      className="relative cursor-pointer select-none overflow-hidden"
       style={{
         width: CARD_W,
         height: CARD_H,
@@ -144,7 +153,7 @@ export function ExperienceCarouselCard({ item, isActive, onClick, paused, rotati
         border: CARD_BORDER,
         boxShadow: hovered || isActive ? SHADOW.cardHover : SHADOW.card,
         opacity: isActive ? 1 : 0.92,
-        transition: 'opacity 0.4s ease, box-shadow 0.3s ease',
+        transition: skipTransition ? 'none' : 'opacity 0.3s ease, box-shadow 0.25s ease',
       }}
     >
       <img
@@ -153,41 +162,52 @@ export function ExperienceCarouselCard({ item, isActive, onClick, paused, rotati
         className="absolute inset-0 h-full w-full object-cover"
         style={{
           transform: isActive || hovered ? 'scale(1.05)' : 'scale(1)',
-          transition: 'transform 0.8s cubic-bezier(0.25, 0.1, 0.25, 1)',
+          transition: skipTransition ? 'none' : 'transform 0.6s cubic-bezier(0.25, 0.1, 0.25, 1)',
         }}
       />
       <div
         className="absolute inset-0"
-        style={{ background: gradient(item.gradientColor, isActive), transition: 'background 0.5s ease' }}
+        style={{
+          background: gradient(item.gradientColor, isActive),
+          transition: skipTransition ? 'none' : 'background 0.35s ease',
+        }}
       />
 
       <div className="relative z-10 flex h-full flex-col justify-between p-7">
         <Logo item={item} />
-        <div>
-          {isActive ? (
-            <motion.div
-              key={`active-${item.id}`}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, delay: 0.12, ease: 'easeOut' }}
-            >
-              <CardBody item={item} variant="carousel" />
-            </motion.div>
-          ) : (
-            <div style={{ opacity: 0.9 }}>
-              {item.duration && (
-                <p className={TYPOGRAPHY.carousel.duration} style={{ color: WHITE_80, letterSpacing: '0.05em' }}>
-                  {item.duration}
-                </p>
-              )}
-              <h3 className={TYPOGRAPHY.carousel.role} style={{ color: COLOR.white, textShadow: '0 1px 4px rgba(0,0,0,0.35)', fontSize: TEXT.h3 }}>
-                {item.role}
-              </h3>
-              <p className="mt-2 leading-relaxed" style={{ color: WHITE_88, textShadow: '0 1px 3px rgba(0,0,0,0.4)', fontSize: TEXT.body }}>
-                {item.description}
-              </p>
-            </div>
+        <div
+          style={{
+            opacity: isActive ? 1 : 0.9,
+            transition: skipTransition ? 'none' : 'opacity 0.25s ease',
+          }}
+        >
+          {item.duration && (
+            <p className={TYPOGRAPHY.carousel.duration} style={{ color: WHITE_80, letterSpacing: '0.05em' }}>
+              {item.duration}
+            </p>
           )}
+          <h3 className={TYPOGRAPHY.carousel.role} style={{ color: COLOR.white, textShadow: '0 1px 4px rgba(0,0,0,0.35)', fontSize: TEXT.h3 }}>
+            {item.role}
+          </h3>
+          <p className={TYPOGRAPHY.carousel.description} style={{ color: WHITE_88, textShadow: '0 1px 3px rgba(0,0,0,0.4)', fontSize: TEXT.body }}>
+            {item.description}
+          </p>
+          <div
+            style={{
+              maxHeight: isActive ? 96 : 0,
+              opacity: isActive ? 1 : 0,
+              overflow: 'hidden',
+              transition: skipTransition ? 'none' : 'max-height 0.28s ease, opacity 0.22s ease',
+            }}
+          >
+            <div className={TYPOGRAPHY.carousel.techRow}>
+              {item.tech.map((tech) => (
+                <div key={tech.name} className={TYPOGRAPHY.carousel.techText}>
+                  <TechLabel src={tech.icon} name={tech.name} size={TYPOGRAPHY.carousel.techIcon} />
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 

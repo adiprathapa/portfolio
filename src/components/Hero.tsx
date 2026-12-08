@@ -6,10 +6,14 @@ import { LanguageTooltip } from './hero/LanguageTooltip'
 import { MagnifierLens } from './hero/MagnifierLens'
 import { ProfileCoin } from './hero/ProfileCoin'
 import { renderSegments, useTypewriter } from './hero/useTypewriter'
+import { ArrowIcon, GithubIcon, LinkedInIcon, MailIcon } from './ui/icons'
 import { greetings } from '../data/greetings'
+import { SITE } from '../data/site'
 import { heroChild, heroStagger } from '../lib/animations'
 import { posthog } from '../lib/analytics'
-import { TEXT } from '../lib/theme'
+import { announceHomeSectionNavigation } from '../lib/homeSectionNavigation'
+import { scrollToSection } from '../lib/scrollToSection'
+import { COLOR, PRIMARY, TEXT } from '../lib/theme'
 import { useInView } from '../hooks/useInView'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 
@@ -125,7 +129,7 @@ export function Hero() {
 
           <motion.p
             variants={heroChild}
-            className="mx-auto mb-10 max-w-md text-black md:mx-0"
+            className="mx-auto mb-3 max-w-md text-black md:mx-0"
             style={{
               // Pull the subtitle into the h1's reserved second line, scaled to
               // the heading so tall scripts (Telugu) still clear it on tablets.
@@ -136,6 +140,68 @@ export function Hero() {
           >
             I'm a Computer Science student at Cornell University minoring in AI, building graph ML and full stack systems.
           </motion.p>
+
+          <motion.p
+            variants={heroChild}
+            className="mx-auto mb-6 max-w-md text-sm font-medium md:mx-0"
+            style={{ color: 'rgba(15, 23, 42, 0.78)' }}
+          >
+            Prev. Data Science Intern @ MITRE · Seeking SWE &amp; AI/ML internships &amp; co-ops
+          </motion.p>
+
+          <motion.div
+            variants={heroChild}
+            className="flex flex-wrap items-center justify-center gap-3 md:justify-start"
+          >
+            <a
+              href="#projects"
+              onClick={(e) => {
+                e.preventDefault()
+                announceHomeSectionNavigation('#projects')
+                scrollToSection('#projects')
+                posthog?.capture('hero_projects_cta_clicked')
+              }}
+              className="group inline-flex items-center gap-1.5 rounded-xl px-5 py-2.5 text-sm font-medium transition-colors md:text-[15px]"
+              style={{ backgroundColor: COLOR.primary, color: COLOR.white }}
+              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#055a84' }}
+              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = COLOR.primary }}
+            >
+              <span>View projects</span>
+              <ArrowIcon size={14} />
+            </a>
+
+            {[
+              { href: SITE.github, label: 'GitHub', icon: <GithubIcon size={18} />, external: true },
+              { href: SITE.linkedin, label: 'LinkedIn', icon: <LinkedInIcon size={18} />, external: true },
+              { href: `mailto:${SITE.email}`, label: 'Email', icon: <MailIcon size={18} />, external: false },
+            ].map((item) => (
+              <a
+                key={item.label}
+                href={item.href}
+                aria-label={item.label}
+                title={item.label}
+                {...(item.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl transition-colors"
+                style={{
+                  backgroundColor: 'rgba(255, 255, 255, 0.55)',
+                  color: COLOR.primary,
+                  border: `1.5px solid ${PRIMARY.a25}`,
+                  backdropFilter: 'blur(8px)',
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.85)'
+                  e.currentTarget.style.borderColor = COLOR.primary
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.55)'
+                  e.currentTarget.style.borderColor = PRIMARY.a25
+                }}
+                onClick={() => posthog?.capture('hero_social_clicked', { network: item.label.toLowerCase() })}
+              >
+                {item.icon}
+              </a>
+            ))}
+          </motion.div>
         </div>
 
         <motion.div variants={heroChild} className="shrink-0">

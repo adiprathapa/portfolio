@@ -21,7 +21,6 @@ import { SURFACE } from './lib/theme'
 const PRELOAD_IMAGES = [
   '/nell.webp', '/cornell.svg', '/mnhs.webp',
   '/pexels-pinamon-17647329.webp', '/bowers.webp', '/mines-bg.webp', '/unl-bg.webp',
-  '/cornell-data-strategy.webp', '/c2s2.webp', '/cas.webp',
   ...featuredProjects.flatMap((p) => [p.brand.bgImage, ...(p.logo?.marks.map((m) => m.src) ?? [])]),
 ].filter((src): src is string => !!src)
 

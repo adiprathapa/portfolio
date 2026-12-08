@@ -84,11 +84,9 @@ function ListRow({ item, isActive, onClick, style }: {
                 <span className="mt-5 block leading-relaxed" style={BODY_STYLE}>{item.description}</span>
                 <span className="mt-5 block space-y-5">
                   {item.bullets.map((bullet, idx) => {
-                    const heading = item.id === 'cornell'
-                      ? 'Coursework'
-                      : idx === 0
-                        ? 'AP Coursework'
-                        : 'Activities'
+                    const heading = idx === 0
+                      ? (item.id === 'cornell' ? 'Coursework' : 'AP Coursework')
+                      : 'Activities'
                     return (
                       <span key={bullet} className="block">
                         <span

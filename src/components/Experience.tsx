@@ -10,13 +10,12 @@ import {
   ExperienceMobileCard,
 } from './experience/ExperienceCard'
 import { useInfiniteCarousel } from './experience/useInfiniteCarousel'
-import { experienceEntries, involvement, work, type ExperienceTab } from '../data/experience'
-import { COLOR, PRIMARY, SHADOW, SURFACE, TEXT } from '../lib/theme'
+import { experienceEntries } from '../data/experience'
+import { COLOR, PRIMARY, SURFACE, TEXT } from '../lib/theme'
 import { useInView } from '../hooks/useInView'
 import { useTabVisible } from '../hooks/useMediaQuery'
 
 const ROTATION_MS = 7000
-const TABS: ExperienceTab[] = ['work', 'involvement']
 const TOTAL = experienceEntries.length
 
 /** Round arrow control that floats over the desktop rail. */
@@ -134,9 +133,6 @@ export function Experience() {
   // inset = 2*peek + 2*gap, split so the peek stays visible and the gap subtle.
   const mobileGap = inset / 6
   const mobileStep = vw - inset + mobileGap
-  const tab: ExperienceTab = isMobileView
-    ? (mobileIdx < work.length ? 'work' : 'involvement')
-    : (activeIdx < work.length ? 'work' : 'involvement')
 
   const stopRotation = useCallback(() => setPaused(true), [])
 
@@ -148,16 +144,6 @@ export function Experience() {
   const selectCard = useCallback((realIdx: number) => {
     rail.glideTo(realIdx)
     setActiveId(experienceEntries[realIdx].id)
-    stopRotation()
-  }, [rail, stopRotation])
-
-  const selectTab = useCallback((next: ExperienceTab) => {
-    const target = next === 'work' ? work[0] : involvement[0]
-    const idx = experienceEntries.findIndex((e) => e.id === target.id)
-    if (idx < 0) return
-    rail.snapTo(idx)
-    setActiveId(target.id)
-    setMobileIdx(idx)
     stopRotation()
   }, [rail, stopRotation])
 
@@ -180,36 +166,12 @@ export function Experience() {
       }}
     >
       <div ref={sectionRef}>
-        <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-          <div>
-            <GradientText as="h2" className="font-normal" style={{ fontSize: TEXT.h2 }}>Experience</GradientText>
-            <p className="mt-3 max-w-2xl leading-relaxed" style={{ color: COLOR.body, fontSize: TEXT.body }}>
-              I have experience in software engineering, research, and full stack development.
-              Looking for software and AI/ML engineering co-ops and off cycle internships.
-            </p>
-          </div>
-
-          <div
-            className="inline-flex shrink-0 items-center self-center p-1.5 md:self-auto"
-            style={{ background: PRIMARY.a08, borderRadius: 12, boxShadow: 'inset 0 1px 2px rgba(6, 113, 164, 0.06)' }}
-          >
-            {TABS.map((t) => (
-              <button
-                key={t}
-                onClick={() => selectTab(t)}
-                className="relative cursor-pointer px-4 py-2.5 text-base font-semibold md:px-8"
-                style={{
-                  color: tab === t ? COLOR.white : COLOR.primary,
-                  borderRadius: 10,
-                  background: tab === t ? COLOR.primary : 'transparent',
-                  boxShadow: tab === t ? SHADOW.control : 'none',
-                  transition: 'all 0.25s cubic-bezier(.25,.1,.25,1)',
-                }}
-              >
-                {t.charAt(0).toUpperCase() + t.slice(1)}
-              </button>
-            ))}
-          </div>
+        <div>
+          <GradientText as="h2" className="font-normal" style={{ fontSize: TEXT.h2 }}>Experience</GradientText>
+          <p className="mt-3 max-w-2xl leading-relaxed" style={{ color: COLOR.body, fontSize: TEXT.body }}>
+            I have experience in software engineering, research, and full stack development.
+            Looking for software and AI/ML engineering co-ops and off cycle internships.
+          </p>
         </div>
 
         <AnimatePresence mode="wait">

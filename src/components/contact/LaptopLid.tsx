@@ -210,26 +210,6 @@ export function LaptopLid({ lidRef, rotateX, scale, isLg, open, visualsReady, ne
           <AnimatePresence>
             {game.roundAccuracy !== null && !game.finished && game.lastClick && (
               <>
-                {/* True target ghost outline so you see how close you landed */}
-                <motion.div
-                  key={`reveal-target-${game.round}`}
-                  className="pointer-events-none absolute z-30 rounded-lg"
-                  style={{
-                    ...game.rounds[game.round].style,
-                    transform: game.rounds[game.round].rotation
-                      ? `rotate(${game.rounds[game.round].rotation}deg)`
-                      : undefined,
-                    outline: '2px dashed rgba(56, 189, 248, 0.85)',
-                    outlineOffset: 4,
-                  }}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 0.45 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.2 }}
-                >
-                  <img src={game.rounds[game.round].src} className="h-auto w-full" alt="" />
-                </motion.div>
-
                 <motion.div
                   key={`reveal-guess-${game.round}`}
                   className="pointer-events-none absolute z-40"

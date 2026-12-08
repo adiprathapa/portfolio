@@ -34,10 +34,10 @@
         --cta: #0671A4;
       }
       * { box-sizing: border-box; margin: 0; padding: 0; }
-      html, body { overscroll-behavior: none; background: var(--bg); }
+      html, body { overscroll-behavior: none; background: #ffffff; }
       body {
         font-family: 'Poppins', sans-serif;
-        background: var(--bg);
+        background: #ffffff;
         color: var(--ink);
         min-height: 100dvh;
         display: flex;
@@ -46,6 +46,7 @@
       .wrap-outer {
         width: 100%;
         background: var(--bg);
+        padding-top: calc(4rem + env(safe-area-inset-top));
         flex: 1;
       }
       .wrap {
@@ -89,14 +90,16 @@
       }
       .skip-link:focus { left: 1rem; top: 1rem; }
 
-      /* Sticky top navbar matching calendar.html & React pages */
+      /* Fixed top navbar matching homepage & React pages so iOS top bezel continues white */
       .top-nav {
-        position: sticky;
+        position: fixed;
         top: 0;
+        left: 0;
+        right: 0;
         z-index: 1001;
         width: 100%;
         padding-top: env(safe-area-inset-top);
-        background-color: rgba(255, 255, 255, 0.8);
+        background-color: rgba(255, 255, 255, 0.94);
         backdrop-filter: blur(16px);
         -webkit-backdrop-filter: blur(16px);
         box-shadow: 0 1px 0 rgba(0, 0, 0, 0.06);

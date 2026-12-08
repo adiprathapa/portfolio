@@ -11,44 +11,94 @@ import { warmDocument } from '../lib/prefetch'
 import { scrollToSection } from '../lib/scrollToSection'
 import { announceHomeSectionNavigation } from '../lib/homeSectionNavigation'
 import { openEducation } from '../lib/openEducation'
+import { projectPath } from '../data/projects'
 import { PRIMARY, TEXT } from '../lib/theme'
 import { useInView } from '../hooks/useInView'
 
+const PROJECTS_INDEX = '/projects/'
 const warmAnimePage = () => warmDocument(SITE.anime)
+const warmSupportPage = () => warmDocument(SITE.support)
+const warmProjectsPage = () => warmDocument(PROJECTS_INDEX)
 
 const HIDDEN_LINK =
   'inline-block rounded-sm transition-colors duration-200 hover:animate-[shake_0.4s_ease-in-out] hover:text-primary focus-visible:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:hover:animate-none'
 
-function goToOpenSource(e: MouseEvent<HTMLAnchorElement>) {
-  e.preventDefault()
-  announceHomeSectionNavigation('#open-source')
-  scrollToSection('#open-source')
+function goToSection(section: string) {
+  return (e: MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault()
+    announceHomeSectionNavigation(section)
+    scrollToSection(section)
+  }
 }
 
-function goToCornell(e: MouseEvent<HTMLAnchorElement>) {
-  e.preventDefault()
-  openEducation('cornell')
-  announceHomeSectionNavigation('#education')
-  requestAnimationFrame(() => requestAnimationFrame(() => scrollToSection('#education')))
+function goToEducation(id: 'cornell' | 'highschool') {
+  return (e: MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault()
+    openEducation(id)
+    announceHomeSectionNavigation('#education')
+    requestAnimationFrame(() => requestAnimationFrame(() => scrollToSection('#education')))
+  }
+}
+
+function ProjectLink({ slug, children }: { slug: string; children: ReactNode }) {
+  const href = projectPath(slug)
+  const warm = () => warmDocument(href)
+  return (
+    <a href={href} onMouseEnter={warm} onFocus={warm} onTouchStart={warm} className={HIDDEN_LINK}>
+      {children}
+    </a>
+  )
 }
 
 const PARAGRAPHS: ReactNode[] = [
   <>
     I'm a Computer Science student at{' '}
-    <a href="#education" onClick={goToCornell} className={HIDDEN_LINK}>
+    <a href="#education" onClick={goToEducation('cornell')} className={HIDDEN_LINK}>
       Cornell
     </a>{' '}
-    minoring in AI, originally from Nebraska. I am really interested in building and working with full stack web apps and experimenting with ML models.
+    minoring in AI, originally from{' '}
+    <a href="#education" onClick={goToEducation('highschool')} className={HIDDEN_LINK}>
+      Nebraska
+    </a>
+    . I am really interested in building and working with{' '}
+    <a href="#projects" onClick={goToSection('#projects')} className={HIDDEN_LINK}>
+      full stack web apps
+    </a>{' '}
+    and experimenting with{' '}
+    <a href={PROJECTS_INDEX} onMouseEnter={warmProjectsPage} onFocus={warmProjectsPage} onTouchStart={warmProjectsPage} className={HIDDEN_LINK}>
+      ML models
+    </a>
+    .
   </>,
   <>
-    Lately I've been spending most of my time on graph learning, from GNNs for cyber event data and chip placement to livestock health prediction. I still enjoy web3, stablecoins, and IPFS, and the idea of programmable money is something I keep coming back to. I'm always looking for ways to connect what I'm learning in AI with applications outside the classroom, in clubs, hackathons, and through{' '}
-    <a href="#open-source" onClick={goToOpenSource} className={HIDDEN_LINK}>
+    Lately I've been spending most of my time on{' '}
+    <ProjectLink slug="graph-attention">graph learning</ProjectLink>, from GNNs for{' '}
+    <a href="#experience" onClick={goToSection('#experience')} className={HIDDEN_LINK}>
+      cyber event data
+    </a>{' '}
+    and <ProjectLink slug="macroplace">chip placement</ProjectLink> to{' '}
+    <ProjectLink slug="tauron">livestock health prediction</ProjectLink>. I still enjoy web3,{' '}
+    <ProjectLink slug="helicity">stablecoins</ProjectLink>, and IPFS, and the idea of programmable money is something I keep coming back to. I'm always looking for ways to connect what I'm learning in AI with applications outside the classroom, in{' '}
+    <a href="#experience" onClick={goToSection('#experience')} className={HIDDEN_LINK}>
+      clubs
+    </a>
+    ,{' '}
+    <a href={PROJECTS_INDEX} onMouseEnter={warmProjectsPage} onFocus={warmProjectsPage} onTouchStart={warmProjectsPage} className={HIDDEN_LINK}>
+      hackathons
+    </a>
+    , and through{' '}
+    <a href="#open-source" onClick={goToSection('#open-source')} className={HIDDEN_LINK}>
       open source work
     </a>
     .
   </>,
   <>
-    Outside of code, I'm an Eagle Scout who still loves getting outdoors, camping, hiking, that kind of thing. When I'm not on a trail, you'll probably find me gaming, tinkering with some new tech, grabbing a sweet treat or drink, or catching up on{' '}
+    Outside of code, I'm an Eagle Scout who still loves getting outdoors, camping, hiking, that kind of thing. When I'm not on a trail, you'll probably find me{' '}
+    <ProjectLink slug="hexmend">gaming</ProjectLink>, tinkering with some new tech, grabbing a{' '}
+    <a href={SITE.support} onMouseEnter={warmSupportPage} onFocus={warmSupportPage} onTouchStart={warmSupportPage} className={HIDDEN_LINK}>
+      sweet treat or drink
+    </a>
+    , or catching up on{' '}
     <a
       href={SITE.anime}
       onMouseEnter={warmAnimePage}

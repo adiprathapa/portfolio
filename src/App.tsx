@@ -19,7 +19,7 @@ import { SURFACE } from './lib/theme'
  * not compete with the hero and horizontal-scroll experience.
  */
 const PRELOAD_IMAGES = [
-  '/nell.webp', '/cornell.svg', '/mnhs.webp', '/mnhs-removebg-preview.png',
+  '/nell.webp', '/cornell.svg', '/mnhs.webp',
   '/pexels-pinamon-17647329.webp', '/bowers.webp', '/mines-bg.webp', '/unl-bg.webp',
   '/cornell-data-strategy.webp', '/c2s2.webp', '/cas.webp',
   ...featuredProjects.flatMap((p) => [p.brand.bgImage, ...(p.logo?.marks.map((m) => m.src) ?? [])]),

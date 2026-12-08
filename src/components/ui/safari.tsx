@@ -88,7 +88,7 @@ export function Safari({
             loop
             muted
             playsInline
-            preload="metadata"
+            preload="none"
             onCanPlay={() => setVideoLoaded(true)}
             onLoadedMetadata={() => {
               if (videoStartTime && videoRef.current) videoRef.current.currentTime = videoStartTime

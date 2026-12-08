@@ -571,17 +571,17 @@
       ctx.translate((Math.random() - 0.5) * shakeMag, (Math.random() - 0.5) * shakeMag);
     }
 
-    // Background wind lines
+    // Background wind lines (batched into 1 GPU stroke call)
     ctx.strokeStyle = 'rgba(6, 113, 164, 0.08)';
     ctx.lineWidth = 1.5;
     ctx.lineCap = 'round';
+    ctx.beginPath();
     for (var wj = 0; wj < windLines.length; wj++) {
       var line = windLines[wj];
-      ctx.beginPath();
       ctx.moveTo(line.x, line.y);
       ctx.lineTo(line.x + line.len, line.y);
-      ctx.stroke();
     }
+    ctx.stroke();
 
     // 3 fluid waving stream tracks
     for (var li = 0; li < 3; li++) {
@@ -773,6 +773,16 @@
   });
 
   window.addEventListener('pointerup', function () { pointerStartY = null; });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && running) {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+    } else if (!document.hidden && running && !rafId) {
+      lastTs = performance.now();
+      rafId = requestAnimationFrame(loop);
+    }
+  });
 
   if (new URLSearchParams(window.location.search).get('play') === '1') {
     openRunner();

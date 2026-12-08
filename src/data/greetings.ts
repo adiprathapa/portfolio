@@ -49,7 +49,7 @@ export const greetings: Greeting[] = [
     subtitle: 'Hindi (Conversational)',
     icons: [
       duolingo('Hindi'),
-      { src: '/cornell.png', link: 'https://courses.cornell.edu/courses/hindi/', height: 26, ml: 1 },
+      { src: '/cornell.webp', link: 'https://courses.cornell.edu/courses/hindi/', height: 26, ml: 1 },
     ],
     breakdown: [
       { phonetic: 'Namaste', meaning: 'Hello' },

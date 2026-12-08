@@ -28,6 +28,7 @@ import {
 } from './platformer/level'
 import { useIsMobile } from '../hooks/useMediaQuery'
 import { recordArcadeScore } from '../lib/arcadeScores'
+import { loadSimWasm, type SimWasm } from '../lib/simWasm'
 import { COLOR, PRIMARY } from '../lib/theme'
 
 interface ScrollAnimation {
@@ -128,7 +129,14 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
   const particles = useRef<FxParticle[]>([])
   const rings = useRef<FxRing[]>([])
   const popups = useRef<FxPopup[]>([])
+  const wasmSimRef = useRef<SimWasm | null>(null)
   const starsByCard = useRef<Record<string, CardStar[]>>({})
+
+  useEffect(() => {
+    let active = true
+    void loadSimWasm().then((mod) => { if (active) wasmSimRef.current = mod })
+    return () => { active = false }
+  }, [])
 
   // Progress through the stack
   const cardIdx = useRef(0)
@@ -499,9 +507,12 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
 
         ctx.save()
         ctx.translate(sx, sy)
+        // Soft outer halo instead of GPU-stalling shadowBlur
+        ctx.fillStyle = 'rgba(234, 179, 8, 0.22)'
+        ctx.beginPath()
+        ctx.arc(0, 0, 12.5, 0, Math.PI * 2)
+        ctx.fill()
         ctx.fillStyle = '#EAB308'
-        ctx.shadowColor = 'rgba(234, 179, 8, 0.45)'
-        ctx.shadowBlur = 10
         ctx.beginPath()
         for (let k = 0; k < 5; k++) {
           const outer = (k * 2 * Math.PI) / 5 - Math.PI / 2
@@ -530,19 +541,59 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
         ctx.restore()
       }
 
-      // Particles
-      for (let i = particles.current.length - 1; i >= 0; i--) {
-        const p = particles.current[i]
-        p.x += p.vx * dt
-        p.y += p.vy * dt
-        p.vy += 240 * dt
-        p.life -= dt
-        if (p.life <= 0) { particles.current.splice(i, 1); continue }
-        ctx.globalAlpha = Math.max(0, p.life / p.maxLife)
-        ctx.fillStyle = p.color
-        ctx.beginPath()
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
-        ctx.fill()
+      // Particles (integrated via Rust/WASM when loaded, with instant JS fallback)
+      const wasm = wasmSimRef.current
+      const list = particles.current
+      if (wasm && list.length > 0) {
+        const buf = wasm.particles
+        const n = Math.min(list.length, 128)
+        for (let i = 0; i < n; i++) {
+          const p = list[i]
+          const base = i * 6
+          buf[base] = p.x
+          buf[base + 1] = p.y
+          buf[base + 2] = p.vx
+          buf[base + 3] = p.vy
+          buf[base + 4] = p.life
+          buf[base + 5] = p.maxLife
+        }
+        const alive = wasm.stepParticles(n, dt, 240)
+        let write = 0
+        for (let i = 0; i < n && write < alive; i++) {
+          if (list[i].life - dt > 0) {
+            const dst = list[write]
+            const base = write * 6
+            dst.x = buf[base]
+            dst.y = buf[base + 1]
+            dst.vx = buf[base + 2]
+            dst.vy = buf[base + 3]
+            dst.life = buf[base + 4]
+            dst.maxLife = buf[base + 5]
+            dst.r = list[i].r
+            dst.color = list[i].color
+            ctx.globalAlpha = Math.max(0, dst.life / dst.maxLife)
+            ctx.fillStyle = dst.color
+            ctx.beginPath()
+            ctx.arc(dst.x, dst.y, dst.r, 0, Math.PI * 2)
+            ctx.fill()
+            write++
+          }
+        }
+        list.length = write
+      } else {
+        for (let i = list.length - 1; i >= 0; i--) {
+          const p = list[i]
+          p.x += p.vx * dt
+          p.y += p.vy * dt
+          p.vy += 240 * dt
+          p.life -= dt
+          if (p.life <= 0) { list.splice(i, 1); continue }
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife)
+          ctx.fillStyle = p.color
+          ctx.beginPath()
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
+          ctx.fill()
+        }
       }
       ctx.globalAlpha = 1
 

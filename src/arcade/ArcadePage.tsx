@@ -236,7 +236,7 @@ export function ArcadePage() {
         byPlayer.set(entry.initials, entry)
       }
     }
-    return sortLeaderboard(selectedGame, [...byPlayer.values()]).slice(0, 10)
+    return sortLeaderboard(selectedGame, [...byPlayer.values()])
   }, [activeConfig.higherIsBetter, localState.entries, remoteEntries, remoteMode, selectedGame])
 
   const commitInitials = () => {
@@ -246,7 +246,13 @@ export function ArcadePage() {
     setEditingTag(false)
   }
 
-  const restEntries = boardEntries.slice(3)
+  const fourthEntry = boardEntries[3] ?? null
+  const userRankIndex = boardEntries.findIndex((e) => e.initials === localState.initials)
+  const userOutsideTop5 = userRankIndex >= 5
+  const fifthSlot = userOutsideTop5
+    ? { rank: userRankIndex + 1, entry: boardEntries[userRankIndex], isUserOverflow: true }
+    : { rank: 5, entry: boardEntries[4] ?? null, isUserOverflow: false }
+
   const topScore = boardEntries[0]?.score ?? 1
   const reflexActive = selectedGame === 'reflex' && reflexPhase !== 'idle'
   const reflexAverage =
@@ -268,7 +274,7 @@ export function ArcadePage() {
         </p>
       </motion.header>
 
-      <div className="mt-10 grid grid-cols-1 gap-10 lg:mt-12 lg:grid-cols-12 lg:items-start lg:gap-12">
+      <div className="mt-10 grid grid-cols-1 gap-10 lg:mt-12 lg:grid-cols-12 lg:items-stretch lg:gap-12">
         {/* Left: 5 game rows */}
         <section className="lg:col-span-5" aria-label="Games">
           <div style={{ borderTop: `1px solid ${PRIMARY.a15}` }}>
@@ -313,7 +319,7 @@ export function ArcadePage() {
 
         {/* Right: frosted stage card with interactive 3-step podium */}
         <section
-          className="rounded-3xl p-6 sm:p-8 lg:col-span-7"
+          className="flex flex-col justify-between rounded-3xl p-6 sm:p-8 lg:col-span-7"
           style={{
             background: 'rgba(255, 255, 255, 0.58)',
             border: `1px solid ${PRIMARY.a15}`,
@@ -489,33 +495,50 @@ export function ArcadePage() {
             })}
           </div>
 
-          {/* Runner-up proportional bars (#4–#10) */}
-          {restEntries.length > 0 && (
-            <ul className="mt-6 space-y-2">
-              {restEntries.map((entry, idx) => {
-                const rank = idx + 4
-                const ratio = activeConfig.higherIsBetter
+          {/* #4 and #5 (or player's rank if outside top 5) */}
+          <ul className="mt-5 space-y-2" aria-label="Additional rankings">
+            {[
+              { rank: 4, entry: fourthEntry, isUserOverflow: false },
+              fifthSlot,
+            ].map(({ rank, entry, isUserOverflow }) => {
+              const ratio = entry
+                ? activeConfig.higherIsBetter
                   ? Math.max(0.14, Math.min(1, entry.score / Math.max(1, topScore)))
                   : Math.max(0.14, Math.min(1, topScore / Math.max(1, entry.score)))
-                return (
-                  <li
-                    key={entry.id}
-                    className="relative overflow-hidden rounded-xl px-4 py-2.5"
-                    style={{ background: 'rgba(228, 239, 245, 0.45)' }}
-                  >
+                : 0
+              return (
+                <li
+                  key={`${rank}-${entry?.id ?? 'empty'}`}
+                  className="relative overflow-hidden rounded-xl px-4 py-2.5"
+                  style={{
+                    background: isUserOverflow ? PRIMARY.a08 : 'rgba(228, 239, 245, 0.45)',
+                    border: isUserOverflow ? `1px solid ${PRIMARY.a20}` : '1px solid transparent',
+                  }}
+                >
+                  {entry && (
                     <div
                       className="pointer-events-none absolute inset-y-0 left-0"
                       style={{ width: `${Math.round(ratio * 100)}%`, background: PRIMARY.a08 }}
                     />
-                    <div className="relative flex items-center justify-between gap-4">
-                      <div className="flex items-center gap-3">
-                        <span className="w-5 font-mono text-xs" style={{ color: COLOR.body }}>
-                          {rank}
+                  )}
+                  <div className="relative flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <span className="w-7 font-mono text-xs" style={{ color: isUserOverflow ? COLOR.primary : COLOR.body }}>
+                        #{rank}
+                      </span>
+                      <span
+                        className="font-mono text-xs font-medium tracking-wider"
+                        style={{ color: entry ? COLOR.heading : COLOR.body }}
+                      >
+                        {entry ? entry.initials : '—'}
+                      </span>
+                      {isUserOverflow && (
+                        <span className="text-[11px] font-medium" style={{ color: COLOR.primary }}>
+                          Your rank
                         </span>
-                        <span className="font-mono text-xs font-medium tracking-wider" style={{ color: COLOR.heading }}>
-                          {entry.initials}
-                        </span>
-                      </div>
+                      )}
+                    </div>
+                    {entry ? (
                       <div className="flex items-center gap-4">
                         <span className="font-mono text-xs tabular-nums" style={{ color: COLOR.primary }}>
                           {activeConfig.formatScore(entry.score, entry.meta)}
@@ -524,12 +547,16 @@ export function ArcadePage() {
                           {entry.date}
                         </span>
                       </div>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
+                    ) : (
+                      <span className="font-mono text-xs" style={{ color: COLOR.body }}>
+                        —
+                      </span>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
         </section>
       </div>
     </div>

@@ -1,7 +1,16 @@
+import { createHash } from 'node:crypto'
+
 /**
  * Optional Vercel Serverless Function for the /arcade global leaderboard.
  * Activates automatically when Upstash Redis / Vercel KV env vars are set;
  * otherwise responds cleanly with `{ mode: 'local', entries: [] }`.
+ *
+ * Abuse & spam hardening:
+ * - Same-origin enforcement on POST
+ * - Strict 512-byte payload cap & tight per-game score bounds
+ * - Privacy-preserving (SHA-256 hashed IP) per-minute & per-hour rate limits
+ * - Max 3 distinct player tags per IP per hour (prevents board flooding)
+ * - Strictly bounded storage (25 entries per game max; TTL on all RL keys)
  */
 
 type GameId = 'snake' | 'memory' | 'stickers' | 'throw' | 'reflex'
@@ -18,6 +27,7 @@ interface StoredEntry {
 
 interface ReqLike {
   method?: string
+  headers?: Record<string, string | string[] | undefined>
   query?: Record<string, string | string[] | undefined>
   body?: unknown
 }
@@ -43,7 +53,12 @@ const SCORE_BOUNDS: Record<GameId, [number, number]> = {
   throw: [300, 150_000],
   reflex: [80, 5_000],
 }
-const MAX_ENTRIES = 15
+const MAX_ENTRIES = 25
+const MAX_BODY_BYTES = 512
+const RL_PER_MIN = 12
+const RL_PER_HOUR = 45
+const MAX_TAGS_PER_IP_HOUR = 3
+const BLOCKED_TAGS = new Set(['ASS', 'CUM', 'FAG', 'FUK', 'KYS', 'NIG', 'SEX', 'TIT', 'WTF'])
 
 function redisConfig() {
   const url =
@@ -57,6 +72,78 @@ function redisConfig() {
     process.env.STORAGE_KV_REST_API_TOKEN ||
     process.env.STORAGE_REST_API_TOKEN
   return url && token ? { url: url.replace(/\/$/, ''), token } : null
+}
+
+function getHeader(req: ReqLike, name: string): string {
+  const raw = req.headers?.[name] ?? req.headers?.[name.toLowerCase()]
+  return Array.isArray(raw) ? raw[0] ?? '' : raw ?? ''
+}
+
+function isAllowedOrigin(req: ReqLike): boolean {
+  const origin = getHeader(req, 'origin') || getHeader(req, 'referer')
+  if (!origin) return false
+  try {
+    const host = new URL(origin).hostname.toLowerCase()
+    return (
+      host === 'adiprathapa.space' ||
+      host === 'www.adiprathapa.space' ||
+      host.endsWith('.vercel.app') ||
+      host === 'localhost' ||
+      host === '127.0.0.1'
+    )
+  } catch {
+    return false
+  }
+}
+
+function hashedClientIp(req: ReqLike): string {
+  const forwarded = getHeader(req, 'x-forwarded-for').split(',')[0]?.trim()
+  const ip = forwarded || getHeader(req, 'x-real-ip') || 'unknown'
+  return createHash('sha256').update(`arcade-rl:${ip}`).digest('hex').slice(0, 16)
+}
+
+async function redisPipeline(commands: (string | number)[][]): Promise<unknown[]> {
+  const cfg = redisConfig()
+  if (!cfg) return []
+  const res = await fetch(`${cfg.url}/pipeline`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${cfg.token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(commands),
+  })
+  if (!res.ok) return []
+  const data = (await res.json()) as { result?: unknown }[]
+  return Array.isArray(data) ? data.map((item) => item?.result) : []
+}
+
+async function checkRateLimits(ipHash: string, initials: string): Promise<string | null> {
+  const minKey = `arcade:rl:m:${ipHash}`
+  const hourKey = `arcade:rl:h:${ipHash}`
+  const tagsKey = `arcade:rl:tags:${ipHash}`
+
+  const results = await redisPipeline([
+    ['INCR', minKey],
+    ['EXPIRE', minKey, 60],
+    ['INCR', hourKey],
+    ['EXPIRE', hourKey, 3600],
+    ['SADD', tagsKey, initials],
+    ['SCARD', tagsKey],
+    ['EXPIRE', tagsKey, 3600],
+  ])
+
+  const minCount = Number(results[0] ?? 0)
+  const hourCount = Number(results[2] ?? 0)
+  const tagCount = Number(results[5] ?? 0)
+
+  if (minCount > RL_PER_MIN || hourCount > RL_PER_HOUR) {
+    return 'Too many score submissions — try again in a minute.'
+  }
+  if (tagCount > MAX_TAGS_PER_IP_HOUR) {
+    return 'Too many different player tags from this connection.'
+  }
+  return null
 }
 
 async function redisGet(key: string): Promise<StoredEntry[]> {
@@ -110,12 +197,34 @@ export default async function handler(req: ReqLike, res: ResLike) {
   }
 
   if (req.method === 'POST') {
-    const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body) as {
-      game?: string
-      initials?: string
-      score?: number
-      meta?: string
+    if (!isAllowedOrigin(req)) {
+      res.status(403).json({ error: 'Forbidden origin' })
+      return
     }
+
+    let body: { game?: string; initials?: string; score?: number; meta?: string }
+    try {
+      if (typeof req.body === 'string') {
+        if (req.body.length > MAX_BODY_BYTES) {
+          res.status(413).json({ error: 'Payload too large' })
+          return
+        }
+        body = JSON.parse(req.body) as typeof body
+      } else if (req.body && typeof req.body === 'object') {
+        if (JSON.stringify(req.body).length > MAX_BODY_BYTES) {
+          res.status(413).json({ error: 'Payload too large' })
+          return
+        }
+        body = req.body as typeof body
+      } else {
+        res.status(400).json({ error: 'Invalid payload' })
+        return
+      }
+    } catch {
+      res.status(400).json({ error: 'Malformed JSON' })
+      return
+    }
+
     if (!body?.game || !VALID_GAMES.has(body.game as GameId) || typeof body.score !== 'number' || !Number.isFinite(body.score)) {
       res.status(400).json({ error: 'Invalid payload' })
       return
@@ -127,10 +236,20 @@ export default async function handler(req: ReqLike, res: ResLike) {
       res.status(400).json({ error: 'Score out of range' })
       return
     }
-    const initials = (body.initials ?? 'YOU').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'YOU'
-    const meta = typeof body.meta === 'string' ? body.meta.slice(0, 24) : undefined
-    const date = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 
+    const cleanedInitials = (body.initials ?? 'YOU').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'YOU'
+    const initials = BLOCKED_TAGS.has(cleanedInitials) ? 'YOU' : cleanedInitials
+    const meta = typeof body.meta === 'string'
+      ? body.meta.replace(/[^A-Za-z0-9 .:-]/g, '').slice(0, 20) || undefined
+      : undefined
+
+    const limitError = await checkRateLimits(hashedClientIp(req), initials)
+    if (limitError) {
+      res.status(429).json({ error: limitError })
+      return
+    }
+
+    const date = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
     const key = `arcade:v1:${game}`
     const existing = await redisGet(key)
     const higher = HIGHER_IS_BETTER[game]

@@ -152,8 +152,10 @@
           laneWave: ex.runner_lane_wave,
           fillTrack: ex.runner_fill_track,
           stepParticles: ex.step_particles,
+          followStep: ex.runner_follow_step,
           trackYs: new Float32Array(ex.memory.buffer, ex.track_ys_ptr(), 160),
           particles: new Float32Array(ex.memory.buffer, ex.particles_ptr(), 256 * 6),
+          followOut: new Float32Array(ex.memory.buffer, ex.follow_out_ptr(), 2),
         };
       })
       .catch(function () {});
@@ -482,9 +484,15 @@
 
     var playerX = Math.max(82, Math.min(220, w * 0.21));
     var targetY = laneWaveY(lane, playerX, elapsedSec);
-    var prevY = playerY;
-    playerY += (targetY - playerY) * Math.min(1, dt * 16);
-    playerVy = (playerY - prevY) / Math.max(0.001, dt);
+    if (wasmSim) {
+      wasmSim.followStep(playerY, targetY, dt);
+      playerY = wasmSim.followOut[0];
+      playerVy = wasmSim.followOut[1];
+    } else {
+      var prevY = playerY;
+      playerY += (targetY - playerY) * Math.min(1, dt * 16);
+      playerVy = (playerY - prevY) / Math.max(0.001, dt);
+    }
     hopSquash = Math.max(0, hopSquash - dt * 5.2);
 
     // Emit extra motion ghosts when moving quickly between lanes

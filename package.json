@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build:wasm": "cargo build --manifest-path rust/sim/Cargo.toml --target wasm32-unknown-unknown --release && cp rust/sim/target/wasm32-unknown-unknown/release/portfolio_sim.wasm public/sim.wasm",
+    "verify:lean": "lean lean/PortfolioProofs.lean",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview"

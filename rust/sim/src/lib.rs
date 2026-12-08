@@ -227,7 +227,7 @@ pub extern "C" fn liquid_step(
 // 2. Lean particle integrator (shared linear buffer for games)
 //    Stride = 6 floats: [x, y, vx, vy, life, max_life]
 // ---------------------------------------------------------------------------
-const MAX_PARTICLES: usize = 128;
+const MAX_PARTICLES: usize = 256;
 static mut PARTICLES: [f32; MAX_PARTICLES * 6] = [0.0; MAX_PARTICLES * 6];
 
 #[no_mangle]
@@ -311,4 +311,59 @@ pub extern "C" fn runner_fill_track(
         }
     }
     count
+}
+
+// ---------------------------------------------------------------------------
+// 4. 404 Lane Runner exponential-follow kinematics + Sticker Placement accuracy
+// ---------------------------------------------------------------------------
+static mut FOLLOW_OUT: [f32; 2] = [0.0; 2];
+
+#[no_mangle]
+pub extern "C" fn follow_out_ptr() -> *const f32 {
+    core::ptr::addr_of!(FOLLOW_OUT) as *const f32
+}
+
+#[no_mangle]
+pub extern "C" fn runner_follow_step(current_y: f32, target_y: f32, dt: f32) {
+    let mut alpha = dt * 16.0;
+    if alpha > 1.0 {
+        alpha = 1.0;
+    } else if alpha < 0.0 {
+        alpha = 0.0;
+    }
+    let next_y = current_y + (target_y - current_y) * alpha;
+    let safe_dt = if dt > 0.001 { dt } else { 0.001 };
+    let vy = (next_y - current_y) / safe_dt;
+    unsafe {
+        FOLLOW_OUT[0] = next_y;
+        FOLLOW_OUT[1] = vy;
+    }
+}
+
+/// IEEE bit-seeded Newton-Raphson square root (full f32 precision in 3 steps, no_std).
+#[inline(always)]
+fn fast_sqrt(x: f32) -> f32 {
+    if x <= 0.0 {
+        return 0.0;
+    }
+    let mut g = f32::from_bits((x.to_bits() >> 1) + 0x1fc0_0000);
+    g = 0.5 * (g + x / g);
+    g = 0.5 * (g + x / g);
+    0.5 * (g + x / g)
+}
+
+/// Returns rounded 0..=100 accuracy score for Sticker Placement given (dx, dy, max_dist).
+#[no_mangle]
+pub extern "C" fn sticker_accuracy(dx: f32, dy: f32, max_dist: f32) -> i32 {
+    if max_dist <= 0.0 {
+        return 0;
+    }
+    let dist = fast_sqrt(dx * dx + dy * dy);
+    let mut ratio = 1.0 - dist / max_dist;
+    if ratio < 0.0 {
+        ratio = 0.0;
+    } else if ratio > 1.0 {
+        ratio = 1.0;
+    }
+    (ratio * 100.0 + 0.5) as i32
 }

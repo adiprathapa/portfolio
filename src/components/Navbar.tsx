@@ -135,6 +135,32 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
   const [menuOpen, setMenuOpen] = useState(false)
   const [ctaHovered, setCtaHovered] = useState(false)
   const navbarRef = useRef<HTMLDivElement>(null)
+  const cupFillRef = useRef<SVGRectElement>(null)
+
+  useEffect(() => {
+    let raf = 0
+    const syncCupFill = () => {
+      raf = 0
+      const rect = cupFillRef.current
+      if (!rect) return
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+      const progress = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0
+      const h = progress * 13
+      rect.setAttribute('y', (21 - h).toFixed(2))
+      rect.setAttribute('height', h.toFixed(2))
+    }
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(syncCupFill)
+    }
+    syncCupFill()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll, { passive: true })
+    return () => {
+      if (raf) cancelAnimationFrame(raf)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+    }
+  }, [])
 
   const { pinned, pin } = useNavPin(navbarRef)
   const pastAboutMobile = usePastAboutOnMobile(isHome)
@@ -260,6 +286,22 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
                 }`}
               >
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <defs>
+                    <clipPath id="nav-cup-clip">
+                      <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
+                    </clipPath>
+                  </defs>
+                  <rect
+                    ref={cupFillRef}
+                    x="3"
+                    y="21"
+                    width="14"
+                    height="0"
+                    fill="currentColor"
+                    fillOpacity={page === 'support' ? 0.35 : 0.32}
+                    clipPath="url(#nav-cup-clip)"
+                    stroke="none"
+                  />
                   <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
                   <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
                   <line x1="6" x2="6" y1="2" y2="4" />

@@ -68,17 +68,19 @@
 }
 
 .video-footer__clocks {
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  gap: clamp(1.25rem, 3vw, 2.75rem);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  justify-items: center;
+  gap: clamp(1rem, 2.5vw, 2.5rem);
 }
 
 .video-footer__clock {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.7rem;
+  text-align: center;
 }
 
 .video-footer__clock-dial {
@@ -206,23 +208,24 @@
   .video-footer__content {
     flex-direction: row;
     justify-content: space-between;
-    align-items: center;
+    align-items: flex-start;
     gap: 3rem;
-    margin-top: clamp(3.5rem, 5vw, 6rem);
+    margin-top: clamp(2rem, 3vw, 3rem);
     padding-right: 0;
   }
 
   .video-footer__clocks {
-    justify-content: flex-start;
+    grid-template-columns: repeat(3, 136px);
+    gap: clamp(1.5rem, 2.5vw, 2.75rem);
   }
 
   .video-footer__clock-dial {
-    width: 112px;
-    height: 112px;
+    width: 120px;
+    height: 120px;
   }
 
   .video-footer__clock-city {
-    font-size: 0.86rem;
+    font-size: 0.85rem;
   }
 
   .video-footer__columns {
@@ -260,17 +263,17 @@
 
   .video-footer__clocks {
     width: 100%;
-    justify-content: space-between;
-    gap: 0.75rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
   }
 
   .video-footer__clock-dial {
-    width: 78px;
-    height: 78px;
+    width: 76px;
+    height: 76px;
   }
 
   .video-footer__clock-city {
-    font-size: 0.72rem;
+    font-size: 0.7rem;
   }
 
   .video-footer__columns {

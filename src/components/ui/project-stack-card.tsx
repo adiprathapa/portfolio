@@ -135,24 +135,30 @@ export const ProjectStackCard = memo(function ProjectStackCard({
   return (
     <div
       className="h-[var(--flip-safari-card-h)]"
-      style={{ perspective: '1200px', position: 'relative', width: '100%', '--flip-safari-card-h': cardHeight } as CSSProperties}
-      onMouseEnter={() => {
-        if (interactive && innerRef.current) {
+      style={{
+        perspective: interactive ? '1200px' : undefined,
+        position: 'relative',
+        width: '100%',
+        contain: 'layout style',
+        '--flip-safari-card-h': cardHeight,
+      } as CSSProperties}
+      onMouseEnter={interactive ? () => {
+        if (innerRef.current) {
           setCardHovered(true)
           rectRef.current = innerRef.current.getBoundingClientRect()
           innerRef.current.style.transition = 'transform 0.1s ease-out'
         }
-      }}
-      onMouseLeave={handleMouseLeave}
-      onMouseMove={handleMouseMove}
+      } : undefined}
+      onMouseLeave={interactive ? handleMouseLeave : undefined}
+      onMouseMove={interactive ? handleMouseMove : undefined}
     >
       <div
         ref={innerRef}
         className="relative w-full h-full"
-        style={{
+        style={interactive ? {
           transform: 'rotateX(0deg) rotateY(0deg) translateY(0px)',
           willChange: cardHovered ? 'transform' : 'auto',
-        }}
+        } : undefined}
       >
         <div
           style={{
@@ -162,22 +168,24 @@ export const ProjectStackCard = memo(function ProjectStackCard({
             boxShadow: cardHovered
               ? '0 16px 48px rgba(6, 113, 164, 0.1), 0 4px 12px rgba(0, 0, 0, 0.04)'
               : '0 4px 12px rgba(0, 0, 0, 0.04)',
-            transition: 'box-shadow 0.3s ease',
+            transition: interactive ? 'box-shadow 0.3s ease' : undefined,
             position: 'absolute',
             inset: 0,
             display: 'flex',
             overflow: 'hidden',
           }}
         >
-          {/* Hover glare */}
-          <div
-            className="pointer-events-none absolute inset-0 z-10"
-            style={{
-              opacity: cardHovered ? 0.06 : 0,
-              background: 'linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.8) 50%, transparent 60%)',
-              transition: 'opacity 0.3s ease',
-            }}
-          />
+          {/* Hover glare (desktop only) */}
+          {interactive && (
+            <div
+              className="pointer-events-none absolute inset-0 z-10"
+              style={{
+                opacity: cardHovered ? 0.06 : 0,
+                background: 'linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.8) 50%, transparent 60%)',
+                transition: 'opacity 0.3s ease',
+              }}
+            />
+          )}
           {/* Left column — text content */}
           <div ref={leftColRef} data-card-leftcol className="flex flex-col justify-between lg:justify-center px-4 pt-8 pb-4 lg:px-10 lg:py-8" style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
             <div

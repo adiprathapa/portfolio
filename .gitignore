@@ -50,3 +50,6 @@ posthog-setup-report.md
 
 # TypeScript build info
 *.tsbuildinfo
+
+# Rust WASM build artifacts
+rust/sim/target

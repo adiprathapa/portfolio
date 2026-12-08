@@ -10,6 +10,7 @@ import {
 import { ArrowIcon } from '../components/ui/icons'
 import { SITE } from '../data/site'
 import { posthog } from '../lib/analytics'
+import { loadSimWasm, type SimWasm } from '../lib/simWasm'
 import { COLOR, PRIMARY, SHADOW, TEXT } from '../lib/theme'
 
 type Drink = 'coffee' | 'matcha'
@@ -64,7 +65,7 @@ interface Drop {
   r: number
 }
 
-function buildWavePath(xs: number[], ys: number[], closeBottom: boolean, foamThickness = 0): string {
+function buildWavePath(xs: ArrayLike<number>, ys: ArrayLike<number>, closeBottom: boolean, foamThickness = 0): string {
   const n = xs.length
   let d = `M ${xs[0].toFixed(1)} ${ys[0].toFixed(1)}`
   for (let i = 0; i < n - 1; i++) {
@@ -124,7 +125,7 @@ function InteractiveCup({
     baseY: targetSurfaceY,
     targetY: targetSurfaceY,
     h: new Float32Array(COLS),
-    v: new Float32Array(COLS),
+    v: new Float32Array(COLS) as Float32Array<ArrayBufferLike>,
     backH: new Float32Array(COLS),
     pointer: { active: false, x: 146, y: 180, vx: 0, vy: 0 },
     drops: Array.from({ length: MAX_DROPS }, (): Drop => ({
@@ -250,14 +251,29 @@ function InteractiveCup({
     let raf = 0
     let tick = 0
     let lastScrollY = window.scrollY
+    let wasmSim: SimWasm | null = null
+    let cancelled = false
     const leftD = new Float32Array(COLS)
     const rightD = new Float32Array(COLS)
+
+    void loadSimWasm().then((mod) => {
+      if (cancelled || !mod) return
+      mod.liquidReset()
+      // Sync any initial velocities into WASM linear memory so all impulses write directly to Rust.
+      mod.v.set(simRef.current.v)
+      simRef.current.v = mod.v
+      wasmSim = mod
+    })
 
     const onWindowScroll = () => {
       const sy = window.scrollY
       const dy = sy - lastScrollY
       lastScrollY = sy
       if (Math.abs(dy) < 0.5) return
+      if (wasmSim) {
+        wasmSim.liquidScrollKick(dy)
+        return
+      }
       const sim = simRef.current
       const clamped = Math.max(-24, Math.min(24, dy))
       for (let i = 0; i < COLS; i++) {
@@ -277,80 +293,98 @@ function InteractiveCup({
       sim.baseY += (sim.targetY - sim.baseY) * 0.09
       sim.tiltSlope += (sim.targetTiltSlope - sim.tiltSlope) * 0.14
 
-      // Subtle living ambient micro-swell.
-      const ambientEdge = Math.sin(tick * 1.15) * 0.08
-      v[0] += ambientEdge
-      v[COLS - 1] -= ambientEdge * 0.8
+      let activeFrontYs: ArrayLike<number> = frontYs
+      let activeBackYs: ArrayLike<number> = backYs
 
-      // Cursor repulsion field: liquid parts & ducks away from the cursor, plus horizontal wake!
-      if (pointer.active) {
-        const px = pointer.x
-        const py = pointer.y
-        const surfaceDistY = Math.abs(py - sim.baseY)
-        const verticalReach = Math.max(0, 1 - surfaceDistY / 115)
+      if (wasmSim) {
+        wasmSim.liquidStep(
+          tick,
+          sim.baseY,
+          sim.tiltSlope,
+          pointer.active ? 1 : 0,
+          pointer.x,
+          pointer.y,
+          pointer.vx,
+        )
+        if (pointer.active) {
+          pointer.vx *= 0.82
+          pointer.vy *= 0.82
+        }
+        activeFrontYs = wasmSim.frontYs
+        activeBackYs = wasmSim.backYs
+      } else {
+        // Subtle living ambient micro-swell.
+        const ambientEdge = Math.sin(tick * 1.15) * 0.08
+        v[0] += ambientEdge
+        v[COLS - 1] -= ambientEdge * 0.8
 
-        if (verticalReach > 0) {
+        // Cursor repulsion field: liquid parts & ducks away from the cursor, plus horizontal wake!
+        if (pointer.active) {
+          const px = pointer.x
+          const py = pointer.y
+          const surfaceDistY = Math.abs(py - sim.baseY)
+          const verticalReach = Math.max(0, 1 - surfaceDistY / 115)
+
+          if (verticalReach > 0) {
+            for (let i = 0; i < COLS; i++) {
+              const dx = xs[i] - px
+              const distSq = dx * dx
+              const sigma = 26
+              const core = Math.exp(-distSq / (2 * sigma * sigma))
+              const rim = Math.exp(-Math.pow(Math.abs(dx) - 34, 2) / (2 * 16 * 16))
+              const repelDown = core * 3.8 * verticalReach
+              const rimLift = -rim * 0.85 * verticalReach
+              const wake = core * Math.max(-3.5, Math.min(3.5, pointer.vx * 0.14)) * (dx >= 0 ? -1 : 1)
+              v[i] += repelDown + rimLift + wake
+            }
+          }
+          pointer.vx *= 0.82
+          pointer.vy *= 0.82
+        }
+
+        // 1D coupled spring-mass surface integration.
+        const stiffness = 0.028
+        const damping = 0.945
+        for (let i = 0; i < COLS; i++) {
+          const restH = -(i / (COLS - 1) - 0.5) * sim.tiltSlope
+          const force = -stiffness * (h[i] - restH)
+          v[i] = (v[i] + force) * damping
+          h[i] += v[i]
+          if (h[i] > 58) { h[i] = 58; v[i] *= -0.3 }
+          if (h[i] < -54) { h[i] = -54; v[i] *= -0.3 }
+        }
+
+        // Neighbor wave propagation (4 sub-passes).
+        const spread = 0.24
+        for (let pass = 0; pass < 4; pass++) {
           for (let i = 0; i < COLS; i++) {
-            const dx = xs[i] - px
-            const distSq = dx * dx
-            // Repel downward directly under cursor and push crests up just outside the radius.
-            const sigma = 26
-            const core = Math.exp(-distSq / (2 * sigma * sigma))
-            const rim = Math.exp(-Math.pow(Math.abs(dx) - 34, 2) / (2 * 16 * 16))
-            const repelDown = core * 3.8 * verticalReach
-            const rimLift = -rim * 0.85 * verticalReach
-            const wake = core * Math.max(-3.5, Math.min(3.5, pointer.vx * 0.14)) * (dx >= 0 ? -1 : 1)
-            v[i] += repelDown + rimLift + wake
+            if (i > 0) {
+              leftD[i] = spread * (h[i] - h[i - 1])
+              v[i - 1] += leftD[i]
+            }
+            if (i < COLS - 1) {
+              rightD[i] = spread * (h[i] - h[i + 1])
+              v[i + 1] += rightD[i]
+            }
+          }
+          for (let i = 0; i < COLS; i++) {
+            if (i > 0) h[i - 1] += leftD[i] * 0.5
+            if (i < COLS - 1) h[i + 1] += rightD[i] * 0.5
           }
         }
-        // Decay pointer velocity so stationary cursor still holds a clean parted valley.
-        pointer.vx *= 0.82
-        pointer.vy *= 0.82
-      }
 
-      // 1D coupled spring-mass surface integration (rest surface stays perpendicular to screen gravity).
-      const stiffness = 0.028
-      const damping = 0.945
-      for (let i = 0; i < COLS; i++) {
-        const restH = -(i / (COLS - 1) - 0.5) * sim.tiltSlope
-        const force = -stiffness * (h[i] - restH)
-        v[i] = (v[i] + force) * damping
-        h[i] += v[i]
-        // Clamp extreme spikes inside the cup.
-        if (h[i] > 58) { h[i] = 58; v[i] *= -0.3 }
-        if (h[i] < -54) { h[i] = -54; v[i] *= -0.3 }
-      }
-
-      // Neighbor wave propagation (4 sub-passes for fast, snappy wave travel & wall reflections).
-      const spread = 0.24
-      for (let pass = 0; pass < 4; pass++) {
+        // Lagged back-wave layer for 3D liquid depth.
         for (let i = 0; i < COLS; i++) {
-          if (i > 0) {
-            leftD[i] = spread * (h[i] - h[i - 1])
-            v[i - 1] += leftD[i]
-          }
-          if (i < COLS - 1) {
-            rightD[i] = spread * (h[i] - h[i + 1])
-            v[i + 1] += rightD[i]
-          }
-        }
-        for (let i = 0; i < COLS; i++) {
-          if (i > 0) h[i - 1] += leftD[i] * 0.5
-          if (i < COLS - 1) h[i + 1] += rightD[i] * 0.5
+          const mirror = h[COLS - 1 - i] * 0.45 + h[i] * 0.25 + Math.sin(tick * 1.4 + i * 0.35) * 2.2
+          backH[i] += (mirror - backH[i]) * 0.14
+          frontYs[i] = sim.baseY + h[i]
+          backYs[i] = sim.baseY + 4 + backH[i]
         }
       }
 
-      // Lagged back-wave layer for 3D liquid depth.
-      for (let i = 0; i < COLS; i++) {
-        const mirror = h[COLS - 1 - i] * 0.45 + h[i] * 0.25 + Math.sin(tick * 1.4 + i * 0.35) * 2.2
-        backH[i] += (mirror - backH[i]) * 0.14
-        frontYs[i] = sim.baseY + h[i]
-        backYs[i] = sim.baseY + 4 + backH[i]
-      }
-
-      frontPathRef.current?.setAttribute('d', buildWavePath(xs, frontYs, true))
-      foamPathRef.current?.setAttribute('d', buildWavePath(xs, frontYs, false, 7.5))
-      backPathRef.current?.setAttribute('d', buildWavePath(xs, backYs, true))
+      frontPathRef.current?.setAttribute('d', buildWavePath(xs, activeFrontYs, true))
+      foamPathRef.current?.setAttribute('d', buildWavePath(xs, activeFrontYs, false, 7.5))
+      backPathRef.current?.setAttribute('d', buildWavePath(xs, activeBackYs, true))
 
       // Update floating foam specks riding the wave + repelled by cursor.
       for (let s = 0; s < FOAM_SPECKS.length; s++) {
@@ -367,7 +401,7 @@ function InteractiveCup({
         const sx = Math.max(LEFT_X + 12, Math.min(RIGHT_X - 12, homeX + speckOffset[s]))
         const colF = ((sx - LEFT_X) / (RIGHT_X - LEFT_X)) * (COLS - 1)
         const c0 = Math.max(0, Math.min(COLS - 1, Math.floor(colF)))
-        const sy = frontYs[c0] + 4 + Math.sin(tick * 2 + s) * 1.2
+        const sy = activeFrontYs[c0] + 4 + Math.sin(tick * 2 + s) * 1.2
         el.setAttribute('cx', sx.toFixed(1))
         el.setAttribute('cy', sy.toFixed(1))
       }
@@ -389,7 +423,7 @@ function InteractiveCup({
         if (drop.x > RIGHT_X - 10) { drop.x = RIGHT_X - 10; drop.vx *= -0.6 }
 
         const colIdx = Math.max(0, Math.min(COLS - 1, Math.round(((drop.x - LEFT_X) / (RIGHT_X - LEFT_X)) * (COLS - 1))))
-        if (drop.vy > 0 && drop.y >= frontYs[colIdx] + 2) {
+        if (drop.vy > 0 && drop.y >= activeFrontYs[colIdx] + 2) {
           drop.active = false
           v[colIdx] += Math.min(6, drop.vy * 0.75)
           if (colIdx > 0) v[colIdx - 1] += drop.vy * 0.35
@@ -418,6 +452,7 @@ function InteractiveCup({
 
     raf = requestAnimationFrame(step)
     return () => {
+      cancelled = true
       cancelAnimationFrame(raf)
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('scroll', onWindowScroll)

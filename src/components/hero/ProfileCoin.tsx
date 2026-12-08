@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { animate, motion, useMotionValue, useMotionValueEvent } from 'framer-motion'
 import { GithubIcon, LinkedInIcon } from '../ui/icons'
 import { posthog } from '../../lib/analytics'
@@ -44,7 +44,7 @@ const FACES: Record<Side, { href: string; label: string; event: string; image: s
 function openFace(side: Side) {
   const face = FACES[side]
   posthog?.capture(face.event, { location: 'hero_coin' })
-  window.open(face.href, '_blank')
+  window.open(face.href, '_blank', 'noopener,noreferrer')
 }
 
 function CoinFace({ side, facing, showOverlay, onTurn }: { side: Side; facing: boolean; showOverlay: boolean; onTurn: (direction: 1 | -1) => void }) {
@@ -138,14 +138,14 @@ export function ProfileCoin({ isMobile }: { isMobile: boolean }) {
     setHovered(dx * dx + dy * dy <= radius * radius)
   }
 
-  const settleTo = (target: number, velocity = 0) => {
+  const settleTo = useCallback((target: number, velocity = 0) => {
     settle.current?.stop()
     settle.current = animate(rotate, target, { ...SPRING, velocity })
-  }
+  }, [rotate])
 
   const turn = (direction: 1 | -1) => settleTo(nearestFace(rotate.get()) + direction * 180)
 
-  const endDrag = (allowClick: boolean) => {
+  const endDrag = useCallback((allowClick: boolean) => {
     const d = drag.current
     if (!d) return
     drag.current = null
@@ -162,7 +162,7 @@ export function ProfileCoin({ isMobile }: { isMobile: boolean }) {
     const velocity = performance.now() - d.lastT > RELEASE_IDLE_MS ? 0 : d.velocity
     const carry = Math.max(-180, Math.min(180, velocity * MOMENTUM_S))
     settleTo(nearestFace(current + carry), velocity)
-  }
+  }, [rotate, settleTo])
 
   useEffect(() => {
     const cancel = () => endDrag(false)
@@ -172,7 +172,7 @@ export function ProfileCoin({ isMobile }: { isMobile: boolean }) {
       window.removeEventListener('blur', cancel)
       document.removeEventListener('visibilitychange', cancel)
     }
-  })
+  }, [endDrag])
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
@@ -224,8 +224,8 @@ export function ProfileCoin({ isMobile }: { isMobile: boolean }) {
 
   return (
     <div
-      className="group relative w-62 shrink-0 md:w-84"
-      style={{ aspectRatio: '1 / 1', marginRight: -30, perspective: 800 }}
+      className="group relative w-62 shrink-0 md:-mr-[30px] md:w-84"
+      style={{ aspectRatio: '1 / 1', perspective: 800 }}
       onMouseEnter={(e) => updateHover(e.clientX, e.clientY)}
       onMouseMove={(e) => updateHover(e.clientX, e.clientY)}
       onMouseLeave={() => setHovered(false)}

@@ -197,7 +197,7 @@ export function ThrowableCard({ card, zIndex, imageLoaded, onGone, onGrab, onThr
       {!imageLoaded && (
         <div className="absolute inset-0 animate-pulse" style={{ background: 'rgba(255, 255, 255, 0.22)' }} />
       )}
-      <span className="absolute bottom-0 left-0 right-0 rounded-b-2xl bg-gradient-to-t from-[rgba(6,113,164,0.7)] to-transparent px-4 py-3 text-xs font-medium text-white opacity-0 transition-opacity duration-300 group-hover:opacity-100">
+      <span className="absolute bottom-0 left-0 right-0 rounded-b-2xl bg-gradient-to-t from-[rgba(6,113,164,0.7)] to-transparent px-4 py-3 text-xs font-medium text-white opacity-0 transition-opacity duration-300 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
         {card.caption}
       </span>
     </motion.div>

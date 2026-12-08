@@ -133,8 +133,10 @@ function InteractiveCup({
     speckOffset: new Float32Array(FOAM_SPECKS.length),
     tiltSlope: 0,
     targetTiltSlope: 0,
-    lastGamma: null as number | null,
-    lastBeta: null as number | null,
+    gx: 0,
+    gy: 1,
+    lastTilt: null as number | null,
+    lastPitch: null as number | null,
   })
   const orientationHandlerRef = useRef<((e: DeviceOrientationEvent) => void) | null>(null)
 
@@ -145,22 +147,41 @@ function InteractiveCup({
       const sim = simRef.current
       const gamma = e.gamma ?? 0
       const beta = e.beta ?? 0
-      // Gravity tilt left/right: map -45°..45° to -34..34px across the mug width.
-      sim.targetTiltSlope = Math.max(-34, Math.min(34, (gamma / 45) * 34))
+      // Project device gamma/beta into screen-plane tilt (+tilt = right edge lowered) across portrait & landscape.
+      const legacyOrientation = (window as Window & { orientation?: number }).orientation ?? 0
+      const angle = (((window.screen?.orientation?.angle ?? legacyOrientation) % 360) + 360) % 360
+      let tiltDeg = gamma
+      let pitchDeg = beta
+      if (angle === 90) {
+        tiltDeg = -beta
+        pitchDeg = gamma
+      } else if (angle === 180) {
+        tiltDeg = -gamma
+        pitchDeg = -beta
+      } else if (angle === 270) {
+        tiltDeg = beta
+        pitchDeg = -gamma
+      }
 
-      // Angular velocity from quick wrist tilts excites sloshing waves.
-      if (sim.lastGamma !== null) {
-        const dGamma = Math.max(-18, Math.min(18, gamma - sim.lastGamma))
-        const dBeta = sim.lastBeta !== null ? Math.max(-18, Math.min(18, beta - sim.lastBeta)) : 0
-        if (Math.abs(dGamma) > 0.6 || Math.abs(dBeta) > 0.8) {
+      const tiltRad = (Math.max(-75, Math.min(75, tiltDeg)) * Math.PI) / 180
+      sim.gx = Math.sin(tiltRad)
+      sim.gy = Math.cos(tiltRad)
+      // Exaggerated free-surface slope perpendicular to gravity (applied as restH = -t * tiltSlope in SVG +y-down).
+      sim.targetTiltSlope = sim.gx * 76
+
+      // Angular velocity from quick wrist tilts excites sloshing waves toward the lowered wall.
+      if (sim.lastTilt !== null) {
+        const dTilt = Math.max(-18, Math.min(18, tiltDeg - sim.lastTilt))
+        const dPitch = sim.lastPitch !== null ? Math.max(-18, Math.min(18, pitchDeg - sim.lastPitch)) : 0
+        if (Math.abs(dTilt) > 0.5 || Math.abs(dPitch) > 0.8) {
           for (let i = 0; i < COLS; i++) {
             const t = i / (COLS - 1) - 0.5
-            sim.v[i] += t * dGamma * 0.42 + Math.sin(i * 0.4) * dBeta * 0.12
+            sim.v[i] += -t * dTilt * 0.55 + Math.sin(i * 0.4) * dPitch * 0.14
           }
         }
       }
-      sim.lastGamma = gamma
-      sim.lastBeta = beta
+      sim.lastTilt = tiltDeg
+      sim.lastPitch = pitchDeg
     }
     orientationHandlerRef.current = onOrientation
     window.addEventListener('deviceorientation', onOrientation, { passive: true })
@@ -241,7 +262,8 @@ function InteractiveCup({
       const clamped = Math.max(-24, Math.min(24, dy))
       for (let i = 0; i < COLS; i++) {
         const t = i / (COLS - 1) - 0.5
-        sim.v[i] += t * clamped * 0.28 + Math.sin(i * 0.45) * Math.abs(clamped) * 0.06
+        const bell = Math.cos(t * Math.PI)
+        sim.v[i] += clamped * 0.14 * (bell - 0.64) - t * clamped * 0.22
       }
     }
     window.addEventListener('scroll', onWindowScroll, { passive: true })
@@ -286,11 +308,11 @@ function InteractiveCup({
         pointer.vy *= 0.82
       }
 
-      // 1D coupled spring-mass surface integration (rest position follows phone gravity tilt).
+      // 1D coupled spring-mass surface integration (rest surface stays perpendicular to screen gravity).
       const stiffness = 0.028
       const damping = 0.945
       for (let i = 0; i < COLS; i++) {
-        const restH = (i / (COLS - 1) - 0.5) * sim.tiltSlope
+        const restH = -(i / (COLS - 1) - 0.5) * sim.tiltSlope
         const force = -stiffness * (h[i] - restH)
         v[i] = (v[i] + force) * damping
         h[i] += v[i]
@@ -359,7 +381,8 @@ function InteractiveCup({
           el.setAttribute('opacity', '0')
           continue
         }
-        drop.vy += 0.28
+        drop.vx += sim.gx * 0.22
+        drop.vy += Math.max(0.12, sim.gy * 0.28)
         drop.x += drop.vx
         drop.y += drop.vy
         if (drop.x < LEFT_X + 10) { drop.x = LEFT_X + 10; drop.vx *= -0.6 }

@@ -7,6 +7,10 @@ export interface Contribution {
   prListUrl: string
   /** Each mark needs a different treatment to sit evenly on the light surface. */
   logoFilter: string
+  /** Optional filter override on hover (defaults to `'none'` for full-color marks). */
+  logoHoverFilter?: string
+  /** Blend mode for the logo (defaults to `'multiply'` to knock out white backgrounds). */
+  logoBlendMode?: 'multiply' | 'normal'
 }
 
 function prSearch(org: string) {
@@ -44,6 +48,8 @@ export const contributions: Contribution[] = [
     logoSrc: '/logo-ccextractor-shaded.png',
     description: 'Merged Jest test suites hardening the CCSync Tasks page UI, covering Reports toggle behavior and multi-select utilities.',
     prListUrl: prSearch('CCExtractor'),
-    logoFilter: 'grayscale(1) brightness(0.45) contrast(1.4)',
+    logoFilter: 'grayscale(1) brightness(0.72) contrast(1.35)',
+    logoHoverFilter: 'brightness(0.55) contrast(1.55)',
+    logoBlendMode: 'normal',
   },
 ]

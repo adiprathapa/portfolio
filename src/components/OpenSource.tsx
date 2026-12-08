@@ -137,9 +137,9 @@ function ContributionColumn({ item }: { item: Contribution }) {
               decoding="async"
               className="h-12 w-12 object-contain transition-[filter,opacity] duration-300"
               style={{
-                filter: hovered ? 'none' : item.logoFilter,
+                filter: hovered ? (item.logoHoverFilter ?? 'none') : item.logoFilter,
                 opacity: hovered ? 1 : 0.85,
-                mixBlendMode: 'multiply',
+                mixBlendMode: item.logoBlendMode ?? 'multiply',
               }}
             />
           </motion.span>

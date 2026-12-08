@@ -37,7 +37,7 @@ function IconImage({ icon }: { icon: GreetingIcon }) {
 function DuolingoIcon({ icon }: { icon: GreetingIcon }) {
   const [hovered, setHovered] = useState(false)
   const stats = useDuolingoStats()
-  const label = stats ? duolingoLabel(stats, icon.duolingoCourse) : null
+  const label = stats ? duolingoLabel(stats) : null
 
   return (
     <span className="relative inline-flex" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>

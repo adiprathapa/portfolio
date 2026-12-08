@@ -18,13 +18,10 @@ function loadStats() {
   return request
 }
 
-export function duolingoLabel(stats: DuolingoStats, course?: string) {
-  const parts: string[] = []
+export function duolingoLabel(stats: DuolingoStats) {
   const streakIsCurrent = stats.streakEnd && Date.now() - new Date(`${stats.streakEnd}T00:00:00Z`).getTime() < STALE_AFTER_MS
-  if (stats.streak > 0 && streakIsCurrent) parts.push(`🔥 ${stats.streak.toLocaleString()} day streak`)
-  const xp = course ? stats.courses[course] : undefined
-  if (xp) parts.push(`${xp.toLocaleString()} XP`)
-  return parts.length ? parts.join(' · ') : null
+  if (stats.streak > 0 && streakIsCurrent) return `🔥 ${stats.streak.toLocaleString()} day streak`
+  return null
 }
 
 export function useDuolingoStats() {

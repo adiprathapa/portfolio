@@ -142,10 +142,23 @@
         display: block;
         image-rendering: auto;
         cursor: pointer;
-        transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+        user-select: none;
+        -webkit-user-drag: none;
+        transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
       }
-      .art img:hover { transform: translateY(-4px) rotate(-1.5deg); }
-      .art img:active { transform: scale(0.97); }
+      .art img:hover { transform: translateY(-4px) rotate(-1.2deg); }
+      .art img.capoo-poked {
+        animation: capoo-poke 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      @keyframes capoo-poke {
+        0% { transform: scale(1, 1); }
+        30% { transform: scale(1.06, 0.92) translateY(3px); }
+        65% { transform: scale(0.97, 1.04) translateY(-5px) rotate(-1.5deg); }
+        100% { transform: scale(1, 1); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .art img, .art img:hover, .art img.capoo-poked { animation: none; transform: none; transition: none; }
+      }
 
       /* 404 Lane Runner overlay */
       .runner-overlay {
@@ -309,7 +322,7 @@
         </div>
       </div>
       <div class="art">
-        <img id="bubu-gif" src="/bugcat-capoo.gif" alt="Bugcat Capoo looking confused — click to replay" title="Click to replay" />
+        <img id="bubu-gif" src="/bugcat-capoo.gif" alt="Bugcat Capoo looking confused — click to poke" title="Click to poke" role="button" tabindex="0" />
       </div>
     </main>
 
@@ -399,21 +412,52 @@
     <script>
       (function () {
         var img = document.getElementById('bubu-gif');
-        var lastReplay = 0;
-        function replayCapoo(force) {
-          if (!img) return;
-          var now = Date.now();
-          if (!force && now - lastReplay < 2800) return;
-          lastReplay = now;
-          img.src = '/bugcat-capoo.gif?t=' + now;
+        if (!img) return;
+        var gifBlob = null;
+        var activeUrl = null;
+        // Treat the initial load playback as already in progress so it never double-plays.
+        var lastReplay = Date.now();
+        var COOLDOWN_MS = 2200;
+
+        fetch('/bugcat-capoo.gif')
+          .then(function (r) { return r.ok ? r.blob() : null; })
+          .then(function (b) { if (b) gifBlob = b; })
+          .catch(function () {});
+
+        function pokeVisual() {
+          img.classList.remove('capoo-poked');
+          void img.offsetWidth;
+          img.classList.add('capoo-poked');
         }
+
+        function replayCapoo(force) {
+          var now = Date.now();
+          pokeVisual();
+          if (!force && now - lastReplay < COOLDOWN_MS) return;
+          lastReplay = now;
+          if (gifBlob) {
+            var nextUrl = URL.createObjectURL(gifBlob);
+            var prevUrl = activeUrl;
+            activeUrl = nextUrl;
+            img.src = nextUrl;
+            if (prevUrl) {
+              setTimeout(function () { URL.revokeObjectURL(prevUrl); }, 500);
+            }
+          } else {
+            img.src = '/bugcat-capoo.gif?t=' + now;
+          }
+        }
+
         window.addEventListener('pageshow', function (event) {
           if (event.persisted) replayCapoo(true);
         });
-        if (img) {
-          img.addEventListener('click', function () { replayCapoo(true); });
-          img.addEventListener('mouseenter', function () { replayCapoo(false); });
-        }
+        img.addEventListener('click', function () { replayCapoo(false); });
+        img.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            replayCapoo(false);
+          }
+        });
       })();
     </script>
     <script src="/404-runner.js"></script>

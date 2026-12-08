@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { AnimatePresence, motion } from 'framer-motion'
 import { Section } from './ui/section'
 import { GradientText } from './ui/gradient-text'
+import { TechPill } from './ui/tech-pill'
 import { education, type EducationId, type EducationItem } from '../data/education'
 import { CARD_BORDER, CARD_RADIUS, COLOR, SURFACE, TEXT } from '../lib/theme'
 import { useElementSize } from '../hooks/useElementSize'
@@ -82,9 +83,33 @@ function ListRow({ item, isActive, onClick, style }: {
                 <span className="block leading-relaxed" style={BODY_STYLE}>{item.degree}</span>
                 <span className="mt-5 block leading-relaxed" style={BODY_STYLE}>{item.description}</span>
                 <span className="mt-5 block space-y-5">
-                  {item.bullets.map((bullet) => (
-                    <span key={bullet} className="block leading-relaxed" style={BODY_STYLE}>{bullet}</span>
-                  ))}
+                  {item.id === 'cornell' ? (
+                    <span className="block">
+                      <span
+                        className="mb-2.5 block text-xs font-medium uppercase tracking-wider"
+                        style={{ color: COLOR.muted }}
+                      >
+                        Coursework
+                      </span>
+                      <span className="flex flex-wrap gap-2">
+                        {item.bullets.flatMap((b) => b.split(',')).map((course) => {
+                          const label = course.trim()
+                          return (
+                            <TechPill
+                              key={label}
+                              className="rounded-xl px-2.5 py-1 text-xs font-medium leading-normal sm:text-sm"
+                            >
+                              {label}
+                            </TechPill>
+                          )
+                        })}
+                      </span>
+                    </span>
+                  ) : (
+                    item.bullets.map((bullet) => (
+                      <span key={bullet} className="block leading-relaxed" style={BODY_STYLE}>{bullet}</span>
+                    ))
+                  )}
                 </span>
               </span>
             </motion.span>

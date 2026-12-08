@@ -139,7 +139,7 @@ export const projects: Project[] = [
     title: 'AE-bench',
     tagline: 'Can an AI account executive carry one B2B deal from discovery to handoff?',
     summary: 'A multi-stage sales agent benchmark: 6 enterprise deals of 3 to 8 stages, deal-killers that end the deal, and 13 models in 3 context modes.',
-    cardDescription: "Built a benchmark for state continuity under irreversible commitments: one AI account executive owns an enterprise deal across 3 to 8 stages in the same container, so its CRM edits, deal plan and sent emails carry forward. A deal-killer like emailing an opted-out contact zeroes the rest of the deal. 13 models ran in fresh, resume and specialized context modes, scored by code checks plus an LLM judge that matched our hand labels on 62 of 62 calibration cases.",
+    cardDescription: 'Built a multi-stage B2B sales agent benchmark where one AI account executive owns an enterprise deal across 3 to 8 stages with persistent CRM state and irreversible deal-killers. Evaluated 13 models across 3 context modes using code checks and an LLM judge calibrated on 62/62 cases.',
     type: 'hackathon',
     event: { name: 'Cornell Frontier AI Evals Hackathon 2026, Revenue track' },
     teamSize: 4,

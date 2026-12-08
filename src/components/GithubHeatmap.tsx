@@ -128,7 +128,7 @@ export function GithubHeatmap() {
             <div style={{ height: ROWS * cell + (ROWS - 1) * gap + 24 }} />
           ) : (
             <>
-              <div className="overflow-hidden" style={{ width: boardWidth, maxWidth: '100%', marginBottom: 4 }}>
+              <div className="overflow-visible" style={{ width: boardWidth, maxWidth: '100%', marginBottom: 4 }}>
                 <div style={{ display: 'grid', gridTemplateRows: '1fr', gridAutoFlow: 'column', gridAutoColumns: `${cell}px`, gap: `0 ${gap}px` }}>
                   {displayGrid.map((_, c) => (
                     <div key={c} style={{ fontSize: cell < 16 ? 10 : 12, color: COLOR.body, whiteSpace: 'nowrap', lineHeight: 1.4 }}>

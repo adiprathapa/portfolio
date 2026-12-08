@@ -12,9 +12,10 @@ const WHITE_88 = 'rgba(255,255,255,0.88)'
 
 /** Tint stops are appended as hex alpha to each entry's brand color. */
 function gradient(color: string, strong: boolean) {
+  const scrim = 'linear-gradient(180deg, rgba(0,0,0,0) 42%, rgba(0,0,0,0.28) 100%)'
   return strong
-    ? `linear-gradient(180deg, ${color}73 0%, ${color}D0 55%, ${color}F5 100%)`
-    : `linear-gradient(180deg, ${color}50 0%, ${color}A0 55%, ${color}DD 100%)`
+    ? `${scrim}, linear-gradient(180deg, ${color}73 0%, ${color}D0 55%, ${color}F5 100%)`
+    : `${scrim}, linear-gradient(180deg, ${color}50 0%, ${color}A0 55%, ${color}DD 100%)`
 }
 
 function TechLabel({ src, name, size }: { src: string; name: string; size: number }) {

@@ -8,7 +8,7 @@ import { SocialLinks } from './ui/social-links'
 import { SITE } from '../data/site'
 import { useInView } from '../hooks/useInView'
 import { useIsDesktop } from '../hooks/useMediaQuery'
-import { TEXT } from '../lib/theme'
+import { COLOR, TEXT } from '../lib/theme'
 
 // Reference widths the lid art is authored at; everything else scales from here.
 const MOBILE_REF_WIDTH = 700
@@ -125,15 +125,15 @@ export function Contact() {
           {/* `contents` on mobile lets the children order independently. */}
           <div className="contents lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col lg:justify-between lg:pb-16">
             <div className="order-1 lg:order-none">
-              <h2 className="mb-6 text-left font-normal leading-tight text-white" style={{ fontSize: TEXT.h2 }}>
+              <h2 className="mb-6 text-left font-normal leading-tight" style={{ fontSize: TEXT.h2, color: COLOR.white }}>
                 Let's work
                 <br />
                 together
               </h2>
-              <p className="max-w-lg leading-relaxed text-black lg:mb-10" style={{ fontSize: TEXT.body }}>
+              <p className="max-w-lg leading-relaxed lg:mb-10" style={{ fontSize: TEXT.body, color: 'rgba(255, 255, 255, 0.9)' }}>
                 Have a project or opportunity in mind, or just want to connect? Email me at{' '}
-                <a href={`mailto:${SITE.email}`} className="underline underline-offset-4 transition-colors hover:text-white">{SITE.email}</a>, grab a slot on my{' '}
-                <a href={SITE.calendar} className="underline underline-offset-4 transition-colors hover:text-white">calendar</a>, or drop your email and I'll reach out.
+                <a href={`mailto:${SITE.email}`} className="text-white underline decoration-white/60 underline-offset-4 transition-opacity hover:opacity-80">{SITE.email}</a>, grab a slot on my{' '}
+                <a href={SITE.calendar} className="text-white underline decoration-white/60 underline-offset-4 transition-opacity hover:opacity-80">calendar</a>, or drop your email and I'll reach out.
               </p>
             </div>
 

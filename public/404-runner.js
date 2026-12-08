@@ -68,7 +68,8 @@
       var raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return 0;
       var st = JSON.parse(raw);
-      var best = (st.entries || []).find(function (e) { return e.game === 'notfound'; });
+      var initials = (st.initials || 'YOU').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'YOU';
+      var best = (st.entries || []).find(function (e) { return e.game === 'notfound' && e.initials === initials; });
       return best ? best.score : 0;
     } catch (e) { return 0; }
   }
@@ -81,7 +82,7 @@
       var initials = (st.initials || 'YOU').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'YOU';
       st.plays = st.plays || {};
       st.plays.notfound = (st.plays.notfound || 0) + 1;
-      var prev = (st.entries || []).find(function (e) { return e.game === 'notfound'; });
+      var prev = (st.entries || []).find(function (e) { return e.game === 'notfound' && e.initials === initials; });
       if (!prev || pts > prev.score) {
         var date = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
         var entry = {
@@ -93,7 +94,7 @@
           date: date,
           source: 'you',
         };
-        st.entries = (st.entries || []).filter(function (e) { return e.game !== 'notfound'; }).concat(entry);
+        st.entries = (st.entries || []).filter(function (e) { return !(e.game === 'notfound' && e.initials === initials); }).concat(entry);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
         fetch('/api/leaderboard', {
           method: 'POST',

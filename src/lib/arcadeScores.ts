@@ -152,7 +152,6 @@ export function saveArcadeInitials(initials: string): LocalArcadeState {
   const next: LocalArcadeState = {
     ...state,
     initials: clean,
-    entries: state.entries.map((e) => (e.source === 'you' ? { ...e, initials: clean } : e)),
   }
   writeArcadeState(next)
   return next
@@ -166,7 +165,7 @@ export function sortLeaderboard(game: ArcadeGameId, entries: LeaderboardEntry[])
 export function getPersonalBest(state: LocalArcadeState, game: ArcadeGameId): LeaderboardEntry | null {
   const mine = sortLeaderboard(
     game,
-    state.entries.filter((e) => e.game === game),
+    state.entries.filter((e) => e.game === game && e.initials === state.initials),
   )
   return mine[0] ?? null
 }
@@ -199,7 +198,7 @@ export function recordArcadeScore(game: ArcadeGameId, score: number, meta?: stri
     source: 'you',
   }
 
-  const others = state.entries.filter((e) => e.game !== game)
+  const others = state.entries.filter((e) => !(e.game === game && e.initials === state.initials))
   writeArcadeState({
     ...state,
     entries: [...others, entry],

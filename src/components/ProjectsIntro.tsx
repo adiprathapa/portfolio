@@ -99,7 +99,7 @@ export function ProjectsIntro() {
   const warmProjects = () => warmDocument('/projects/')
 
   return (
-    <section ref={sectionRef} id="projects-intro" className="pb-0 pt-6 lg:pt-12" style={{ background: SURFACE.tint }}>
+    <section ref={sectionRef} id="projects-intro" tabIndex={-1} className="pb-0 pt-6 focus:outline-none lg:pt-12" style={{ background: SURFACE.tint }}>
       <div className="mx-auto max-w-7xl px-6">
         <div className="flex items-baseline justify-between gap-4">
           <h2 className="gradient-text font-normal" style={{ fontSize: TEXT.h2 }}>Projects</h2>

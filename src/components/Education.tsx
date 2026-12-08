@@ -98,12 +98,20 @@ function ListRow({ item, isActive, onClick, style }: {
                         <span className="flex flex-wrap gap-1.5">
                           {bullet.split(',').map((entry) => {
                             const label = entry.trim()
+                            const isAcsu = label === 'Association for Computer Science Undergraduates'
                             return (
                               <TechPill
                                 key={label}
                                 className="rounded-lg px-2 py-0.5 text-xs font-medium leading-normal"
                               >
-                                {label}
+                                {isAcsu ? (
+                                  <>
+                                    <span className="sm:hidden">ACSU</span>
+                                    <span className="hidden sm:inline">{label}</span>
+                                  </>
+                                ) : (
+                                  label
+                                )}
                               </TechPill>
                             )
                           })}

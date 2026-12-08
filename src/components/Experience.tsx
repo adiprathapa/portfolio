@@ -154,7 +154,7 @@ export function Experience() {
   return (
     <Section
       id="experience"
-      className="experience-section"
+      className="experience-section scroll-mt-20"
       style={{
         backgroundColor: SURFACE.page,
         paddingBottom: isMobileView ? 32 : 0,

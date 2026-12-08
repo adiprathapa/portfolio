@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { stickersByRound } from '../../data/stickers'
 import { posthog } from '../../lib/analytics'
 import { recordArcadeScore } from '../../lib/arcadeScores'
+import { launchThemeConfetti } from '../../lib/themeConfetti'
 import { loadSimWasm, type SimWasm } from '../../lib/simWasm'
 
 /** A click this far from the target (as a fraction of the lid diagonal) scores 0. */
@@ -105,6 +106,7 @@ export function useStickerGame(isLg: boolean, lidRef: React.RefObject<HTMLDivEle
       setFinished(true)
       const average = Math.round(scores.reduce((a, b) => a + b, 0) / scores.length)
       posthog?.capture('sticker_game_finished', { average_accuracy: average, rounds: scores.length })
+      launchThemeConfetti()
       recordArcadeScore('stickers', average)
     } else {
       setRound((r) => r + 1)

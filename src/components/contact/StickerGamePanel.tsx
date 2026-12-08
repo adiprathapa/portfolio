@@ -129,21 +129,20 @@ export function StickerGamePanel({ game, isLg, laptopOpen, panelStyle, buttonSty
         <motion.button
           ref={buttonRef}
           initial={false}
-          animate={{ opacity: laptopOpen ? 1 : 0 }}
+          animate={{ opacity: isLg ? (laptopOpen ? 1 : 0) : 1 }}
           transition={{ duration: 0.3 }}
-          className="mx-auto mb-4 mt-0 flex cursor-pointer select-none items-center gap-2 lg:absolute lg:top-0 lg:mb-0 lg:mt-4"
+          className="mx-auto mb-3 mt-0 flex min-h-[36px] cursor-pointer select-none items-center gap-2 rounded-lg px-2 transition-opacity hover:opacity-80 lg:absolute lg:top-0 lg:mb-0 lg:mt-4"
           style={{
             color: COLOR.white,
             background: 'none',
             border: 'none',
-            padding: 0,
-            pointerEvents: laptopOpen ? 'auto' : 'none',
+            pointerEvents: isLg && !laptopOpen ? 'none' : 'auto',
             ...buttonStyle,
           }}
           onClick={game.start}
         >
           <GamepadIcon />
-          <span className="text-[10px] font-medium lg:text-sm">Sticker placement</span>
+          <span className="text-xs font-medium lg:text-sm">Sticker placement</span>
         </motion.button>
       )}
 

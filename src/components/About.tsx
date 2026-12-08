@@ -211,7 +211,7 @@ export function About() {
     <section
       ref={sectionRef}
       id="about"
-      className="relative flex min-h-full flex-col items-center overflow-visible px-6 pb-[clamp(6rem,14dvh,9rem)] pt-[clamp(1.5rem,4dvh,2.5rem)] lg:h-full lg:flex-row lg:py-0"
+      className="relative flex min-h-full scroll-mt-20 flex-col items-center overflow-visible px-6 pb-[clamp(6rem,14dvh,9rem)] pt-[clamp(1.5rem,4dvh,2.5rem)] lg:h-full lg:flex-row lg:py-0"
       style={{ background: 'var(--color-surface, #EFF3F8)' }}
     >
       <motion.div

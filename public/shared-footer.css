@@ -82,12 +82,84 @@
   align-items: center;
   gap: 0.7rem;
   text-align: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+  font-family: inherit;
+  transition: transform 0.22s ease;
+}
+
+.video-footer__clock:hover {
+  transform: translateY(-3px);
+}
+
+.video-footer__clock:active {
+  transform: translateY(-1px) scale(0.97);
+}
+
+.video-footer__clock:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 6px;
+  border-radius: 12px;
+}
+
+.video-footer__clock-face {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: box-shadow 0.22s ease, background-color 0.22s ease;
+}
+
+.video-footer__clock:hover .video-footer__clock-face {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35), 0 8px 20px rgba(0, 0, 0, 0.14);
 }
 
 .video-footer__clock-dial {
   width: 92px;
   height: 92px;
   display: block;
+}
+
+.video-footer__clock-digital {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1.4px solid rgba(255, 255, 255, 0.58);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.08rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.video-footer__clock-period {
+  font-size: 0.62rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.78);
+  line-height: 1.1;
+}
+
+.video-footer__clock-time {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #ffffff;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.video-footer__clock-sub {
+  font-size: 0.64rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+  line-height: 1.1;
 }
 
 .video-footer__clock-city {

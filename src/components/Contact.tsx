@@ -116,7 +116,7 @@ export function Contact() {
     <section
       ref={sectionRef}
       id="contact"
-      className="px-6 pb-8 pt-24 md:py-28 lg:flex lg:items-start lg:pb-16 lg:pt-28"
+      className="scroll-mt-20 px-6 pb-8 pt-24 md:py-28 lg:flex lg:items-start lg:pb-16 lg:pt-28"
       style={isLg && reservedHeight ? { paddingBottom: `calc(4rem + ${reservedHeight + 16}px)` } : undefined}
     >
       <div className="mx-auto w-full max-w-7xl">

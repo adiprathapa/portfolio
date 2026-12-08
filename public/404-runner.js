@@ -568,7 +568,7 @@
           score += gained;
           scoreEl.textContent = String(score);
           comboEl.textContent = 'x' + mult;
-          burst(it.x, iy, it.kind === 'coffee' ? '#CA8A04' : '#0671A4', it.kind === 'coffee' ? 14 : 9);
+          burst(it.x, iy, it.kind === 'coffee' ? '#38BDF8' : '#0671A4', it.kind === 'coffee' ? 14 : 9);
           addPopup(it.x, iy - 16, '+' + gained, it.kind === 'coffee' ? '#B45309' : '#0671A4');
           items.splice(i, 1);
           continue;

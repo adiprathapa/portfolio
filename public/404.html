@@ -48,6 +48,11 @@
         outline: 2px solid var(--cta);
         outline-offset: 3px;
       }
+      .wrap-outer {
+        width: 100%;
+        background: var(--bg);
+        flex: 1;
+      }
       main.wrap {
         min-height: 100vh;
         width: 100%;
@@ -303,28 +308,30 @@
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
-    <main id="main-content" class="wrap">
-      <div class="copy">
-        <p class="tagline">Sorry, we couldn't find that page.</p>
-        <h1 class="heading">Error 404</h1>
-        <div class="actions">
-          <a class="home" href="/">
-            <span>Go Home</span>
-            <svg class="icon-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M8 5l7 7-7 7" />
-            </svg>
-            <svg class="icon-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M5 12h14" />
-              <path d="M12 5l7 7-7 7" />
-            </svg>
-          </a>
-          <button type="button" id="open-runner" class="play-btn">Play 404 Runner</button>
+    <div class="wrap-outer">
+      <main id="main-content" class="wrap">
+        <div class="copy">
+          <p class="tagline">Sorry, we couldn't find that page.</p>
+          <h1 class="heading">Error 404</h1>
+          <div class="actions">
+            <a class="home" href="/">
+              <span>Go Home</span>
+              <svg class="icon-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 5l7 7-7 7" />
+              </svg>
+              <svg class="icon-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14" />
+                <path d="M12 5l7 7-7 7" />
+              </svg>
+            </a>
+            <button type="button" id="open-runner" class="play-btn">Play 404 Runner</button>
+          </div>
         </div>
-      </div>
-      <div class="art">
-        <img id="bubu-gif" src="/bugcat-capoo.gif" alt="Bugcat Capoo looking confused — click to poke" title="Click to poke" role="button" tabindex="0" />
-      </div>
-    </main>
+        <div class="art">
+          <img id="bubu-gif" src="/bugcat-capoo.gif" alt="Bugcat Capoo looking confused — click to poke" title="Click to poke" role="button" tabindex="0" />
+        </div>
+      </main>
+    </div>
 
     <!-- Playable 3-lane 404 Runner -->
     <div id="runner-overlay" class="runner-overlay" role="dialog" aria-modal="true" aria-label="404 Lane Runner game">

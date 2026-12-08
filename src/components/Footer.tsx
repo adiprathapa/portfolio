@@ -12,91 +12,127 @@ const CLOCKS = [
 
 const TICKS = Array.from({ length: 12 }, (_, i) => i)
 
-function getClockAngles(date: Date, timeZone: string) {
+function getClockData(date: Date, timeZone: string) {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone,
     hour: 'numeric',
     minute: 'numeric',
     second: 'numeric',
     hour12: false,
+    timeZoneName: 'short',
   }).formatToParts(date)
   const num = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0)
-  const h = num('hour') % 12
+  const h24 = num('hour') % 24
+  const h12 = h24 % 12 || 12
   const m = num('minute')
   const s = num('second')
+  const tz = parts.find((p) => p.type === 'timeZoneName')?.value ?? ''
+  const isDay = h24 >= 6 && h24 < 19
   return {
-    hour: h * 30 + m * 0.5,
+    hour: (h24 % 12) * 30 + m * 0.5,
     minute: m * 6 + s * 0.1,
     second: s * 6,
+    timeText: `${h12}:${String(m).padStart(2, '0')}`,
+    ampm: h24 >= 12 ? 'PM' : 'AM',
+    secText: String(s).padStart(2, '0'),
+    tz,
+    isDay,
   }
 }
 
 function FooterClocks() {
   const [now, setNow] = useState(() => new Date())
+  const [digital, setDigital] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(new Date()), 1000)
     return () => window.clearInterval(id)
   }, [])
 
+  const toggleClock = (tz: string) => {
+    setDigital((prev) => ({ ...prev, [tz]: !prev[tz] }))
+  }
+
   return (
     <div className="video-footer__clocks" aria-label="Local times">
       {CLOCKS.map((clock) => {
-        const angles = getClockAngles(now, clock.timeZone)
+        const data = getClockData(now, clock.timeZone)
+        const isDigital = Boolean(digital[clock.timeZone])
         return (
-          <div key={clock.timeZone} className="video-footer__clock">
-            <svg viewBox="0 0 100 100" className="video-footer__clock-dial" aria-hidden="true">
-              <circle cx="50" cy="50" r="46" fill="rgba(255, 255, 255, 0.08)" stroke="rgba(255, 255, 255, 0.42)" strokeWidth="1.4" />
-              {TICKS.map((i) => {
-                const isQuarter = i % 3 === 0
-                return (
+          <button
+            key={clock.timeZone}
+            type="button"
+            onClick={() => toggleClock(clock.timeZone)}
+            className={`video-footer__clock${isDigital ? ' video-footer__clock--digital' : ''}`}
+            aria-pressed={isDigital}
+            title={`${clock.city}: ${data.timeText} ${data.ampm} ${data.tz} — click to toggle digital`}
+          >
+            <span className="video-footer__clock-face">
+              {isDigital ? (
+                <span className="video-footer__clock-digital" aria-live="off">
+                  <span className="video-footer__clock-period" aria-hidden="true">
+                    {data.isDay ? '☀' : '☾'} {data.tz}
+                  </span>
+                  <span className="video-footer__clock-time">{data.timeText}</span>
+                  <span className="video-footer__clock-sub">
+                    :{data.secText} {data.ampm}
+                  </span>
+                </span>
+              ) : (
+                <svg viewBox="0 0 100 100" className="video-footer__clock-dial" aria-hidden="true">
+                  <circle cx="50" cy="50" r="46" fill="rgba(255, 255, 255, 0.08)" stroke="rgba(255, 255, 255, 0.42)" strokeWidth="1.4" />
+                  {TICKS.map((i) => {
+                    const isQuarter = i % 3 === 0
+                    return (
+                      <line
+                        key={i}
+                        x1="50"
+                        y1={isQuarter ? 9 : 11}
+                        x2="50"
+                        y2="16"
+                        stroke={isQuarter ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 255, 255, 0.36)'}
+                        strokeWidth={isQuarter ? '1.8' : '1.1'}
+                        strokeLinecap="round"
+                        transform={`rotate(${i * 30} 50 50)`}
+                      />
+                    )
+                  })}
                   <line
-                    key={i}
                     x1="50"
-                    y1={isQuarter ? 9 : 11}
+                    y1="50"
+                    x2="50"
+                    y2="27"
+                    stroke="#ffffff"
+                    strokeWidth="2.8"
+                    strokeLinecap="round"
+                    transform={`rotate(${data.hour} 50 50)`}
+                  />
+                  <line
+                    x1="50"
+                    y1="50"
+                    x2="50"
+                    y2="19"
+                    stroke="rgba(255, 255, 255, 0.92)"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    transform={`rotate(${data.minute} 50 50)`}
+                  />
+                  <line
+                    x1="50"
+                    y1="56"
                     x2="50"
                     y2="16"
-                    stroke={isQuarter ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 255, 255, 0.36)'}
-                    strokeWidth={isQuarter ? '1.8' : '1.1'}
+                    stroke="rgba(255, 255, 255, 0.55)"
+                    strokeWidth="1.1"
                     strokeLinecap="round"
-                    transform={`rotate(${i * 30} 50 50)`}
+                    transform={`rotate(${data.second} 50 50)`}
                   />
-                )
-              })}
-              <line
-                x1="50"
-                y1="50"
-                x2="50"
-                y2="27"
-                stroke="#ffffff"
-                strokeWidth="2.8"
-                strokeLinecap="round"
-                transform={`rotate(${angles.hour} 50 50)`}
-              />
-              <line
-                x1="50"
-                y1="50"
-                x2="50"
-                y2="19"
-                stroke="rgba(255, 255, 255, 0.92)"
-                strokeWidth="2"
-                strokeLinecap="round"
-                transform={`rotate(${angles.minute} 50 50)`}
-              />
-              <line
-                x1="50"
-                y1="56"
-                x2="50"
-                y2="16"
-                stroke="rgba(255, 255, 255, 0.55)"
-                strokeWidth="1.1"
-                strokeLinecap="round"
-                transform={`rotate(${angles.second} 50 50)`}
-              />
-              <circle cx="50" cy="50" r="2.6" fill="#ffffff" />
-            </svg>
+                  <circle cx="50" cy="50" r="2.6" fill="#ffffff" />
+                </svg>
+              )}
+            </span>
             <span className="video-footer__clock-city">{clock.city}</span>
-          </div>
+          </button>
         )
       })}
     </div>

@@ -29,6 +29,7 @@ import {
 import { useIsMobile } from '../hooks/useMediaQuery'
 import { recordArcadeScore } from '../lib/arcadeScores'
 import { loadSimWasm, type SimWasm } from '../lib/simWasm'
+import { launchThemeConfetti, THEME_CONFETTI_COLORS } from '../lib/themeConfetti'
 import { COLOR, PRIMARY } from '../lib/theme'
 
 interface ScrollAnimation {
@@ -500,8 +501,8 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
           star.collected = true
           starsCountRef.current += 1
           setStarsCollected(starsCountRef.current)
-          spawnBurst(sx, sy, '#EAB308', 12)
-          spawnPopup(sx, sy - 14, '-0.5s', '#B45309')
+          THEME_CONFETTI_COLORS.slice(0, 4).forEach((c) => spawnBurst(sx, sy, c, 3))
+          spawnPopup(sx, sy - 14, '-0.5s', '#0671A4')
           continue
         }
 
@@ -708,9 +709,12 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
           reachedFlags.current.add(flag.key)
           flag.el.classList.add('flag-reached')
           setFlagsReached(reachedFlags.current.size)
-          spawnBurst((flag.left + flag.right) / 2, (flag.top + flag.bottom) / 2, '#F97316', 18)
-          spawnPopup((flag.left + flag.right) / 2, flag.top - 10, 'CARD CLEAR!', '#EA580C')
+          THEME_CONFETTI_COLORS.slice(0, 5).forEach((c) =>
+            spawnBurst((flag.left + flag.right) / 2, (flag.top + flag.bottom) / 2, c, 4),
+          )
+          spawnPopup((flag.left + flag.right) / 2, flag.top - 10, 'CARD CLEAR!', '#0671A4')
           if (flag.key === FINAL_PROJECT_SLUG) {
+            launchThemeConfetti({ x: (flag.left + flag.right) / 2, y: (flag.top + flag.bottom) / 2 })
             const rawMs = performance.now() - runStartedAtRef.current
             const totalMs = Math.max(3000, Math.round(rawMs - starsCountRef.current * STAR_BONUS_MS))
             setElapsedMs(totalMs)

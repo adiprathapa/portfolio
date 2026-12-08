@@ -264,8 +264,13 @@
     var hands = [];
 
     CLOCKS.forEach(function (clock) {
-      var item = document.createElement('div');
+      var item = document.createElement('button');
+      item.type = 'button';
       item.className = 'video-footer__clock';
+      item.setAttribute('aria-pressed', 'false');
+
+      var faceWrap = document.createElement('span');
+      faceWrap.className = 'video-footer__clock-face';
 
       var svg = document.createElementNS(NS, 'svg');
       svg.setAttribute('viewBox', '0 0 100 100');
@@ -321,14 +326,48 @@
       dot.setAttribute('fill', '#ffffff');
       svg.appendChild(dot);
 
+      var digitalEl = document.createElement('span');
+      digitalEl.className = 'video-footer__clock-digital';
+      digitalEl.style.display = 'none';
+      var periodEl = document.createElement('span');
+      periodEl.className = 'video-footer__clock-period';
+      var timeEl = document.createElement('span');
+      timeEl.className = 'video-footer__clock-time';
+      var subEl = document.createElement('span');
+      subEl.className = 'video-footer__clock-sub';
+      digitalEl.appendChild(periodEl);
+      digitalEl.appendChild(timeEl);
+      digitalEl.appendChild(subEl);
+
+      faceWrap.appendChild(svg);
+      faceWrap.appendChild(digitalEl);
+
       var label = document.createElement('span');
       label.className = 'video-footer__clock-city';
       label.textContent = clock.city;
 
-      item.appendChild(svg);
+      item.appendChild(faceWrap);
       item.appendChild(label);
+
+      item.addEventListener('click', function () {
+        var isDig = item.classList.toggle('video-footer__clock--digital');
+        item.setAttribute('aria-pressed', String(isDig));
+        svg.style.display = isDig ? 'none' : 'block';
+        digitalEl.style.display = isDig ? 'flex' : 'none';
+      });
+
       wrap.appendChild(item);
-      hands.push({ timeZone: clock.timeZone, h: hLine, m: mLine, s: sLine });
+      hands.push({
+        city: clock.city,
+        timeZone: clock.timeZone,
+        item: item,
+        h: hLine,
+        m: mLine,
+        s: sLine,
+        period: periodEl,
+        time: timeEl,
+        sub: subEl
+      });
     });
 
     content.insertBefore(wrap, content.firstChild);
@@ -341,20 +380,31 @@
           hour: 'numeric',
           minute: 'numeric',
           second: 'numeric',
-          hour12: false
+          hour12: false,
+          timeZoneName: 'short'
         }).formatToParts(now);
         var get = function (t) {
           for (var k = 0; k < parts.length; k++) {
-            if (parts[k].type === t) return Number(parts[k].value);
+            if (parts[k].type === t) return parts[k].value;
           }
-          return 0;
+          return '';
         };
-        var h = get('hour') % 12;
-        var m = get('minute');
-        var s = get('second');
-        entry.h.setAttribute('transform', 'rotate(' + (h * 30 + m * 0.5) + ' 50 50)');
+        var h24 = Number(get('hour') || 0) % 24;
+        var h12 = (h24 % 12) || 12;
+        var m = Number(get('minute') || 0);
+        var s = Number(get('second') || 0);
+        var tz = get('timeZoneName');
+        var ampm = h24 >= 12 ? 'PM' : 'AM';
+        var isDay = h24 >= 6 && h24 < 19;
+        var timeText = h12 + ':' + String(m).padStart(2, '0');
+        var secText = String(s).padStart(2, '0');
+        entry.h.setAttribute('transform', 'rotate(' + ((h24 % 12) * 30 + m * 0.5) + ' 50 50)');
         entry.m.setAttribute('transform', 'rotate(' + (m * 6 + s * 0.1) + ' 50 50)');
         entry.s.setAttribute('transform', 'rotate(' + (s * 6) + ' 50 50)');
+        entry.period.textContent = (isDay ? '☀ ' : '☾ ') + tz;
+        entry.time.textContent = timeText;
+        entry.sub.textContent = ':' + secText + ' ' + ampm;
+        entry.item.title = entry.city + ': ' + timeText + ' ' + ampm + ' ' + tz + ' — click to toggle digital';
       });
     }
 

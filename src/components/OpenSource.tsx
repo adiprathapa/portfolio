@@ -181,7 +181,7 @@ export function OpenSource() {
   return (
     <Section
       id="open-source"
-      className="open-source-section relative"
+      className="open-source-section relative scroll-mt-20"
       style={{
         background: SURFACE.page,
         paddingTop: 'clamp(2.5rem, 6vh, 5rem)',

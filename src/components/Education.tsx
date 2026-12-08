@@ -12,12 +12,17 @@ import { OPEN_EDUCATION_EVENT } from '../lib/openEducation'
 function VisualCard({ item }: { item: EducationItem }) {
   return (
     <div
-      className="relative overflow-hidden"
+      className="group relative overflow-hidden"
       style={{ borderRadius: CARD_RADIUS, border: CARD_BORDER, width: 580, maxWidth: '100%', aspectRatio: '1 / 1' }}
     >
-      <img src={item.bgImage} alt="" className="absolute inset-0 h-full w-full object-cover" style={{ transform: 'scale(1.02)' }} />
+      <img
+        src={item.bgImage}
+        alt=""
+        className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+        style={{ transform: 'scale(1.02)' }}
+      />
       <div
-        className="absolute inset-0"
+        className="absolute inset-0 transition-opacity duration-500 group-hover:opacity-80"
         style={{ background: `linear-gradient(180deg, ${item.color}15 0%, ${item.color}40 58%, ${item.color}60 100%)` }}
       />
     </div>
@@ -102,7 +107,7 @@ function ListRow({ item, isActive, onClick, style }: {
                             return (
                               <TechPill
                                 key={label}
-                                className="rounded-lg px-2 py-0.5 text-xs font-medium leading-normal"
+                                className="rounded-lg px-2 py-0.5 text-xs font-medium leading-normal transition-all duration-200 hover:-translate-y-0.5 hover:border-[#0671A4]/45 hover:bg-[#0671A4]/12"
                               >
                                 {isAcsu ? (
                                   <>
@@ -191,7 +196,7 @@ export function Education() {
   return (
     <Section
       id="education"
-      className="education-section relative"
+      className="education-section relative scroll-mt-20"
       style={{
         background: isMobile
           ? SURFACE.tint

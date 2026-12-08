@@ -83,33 +83,36 @@ function ListRow({ item, isActive, onClick, style }: {
                 <span className="block leading-relaxed" style={BODY_STYLE}>{item.degree}</span>
                 <span className="mt-5 block leading-relaxed" style={BODY_STYLE}>{item.description}</span>
                 <span className="mt-5 block space-y-5">
-                  {item.id === 'cornell' ? (
-                    <span className="block">
-                      <span
-                        className="mb-2.5 block text-xs font-medium uppercase tracking-wider"
-                        style={{ color: COLOR.muted }}
-                      >
-                        Coursework
+                  {item.bullets.map((bullet, idx) => {
+                    const heading = item.id === 'cornell'
+                      ? 'Coursework'
+                      : idx === 0
+                        ? 'AP Coursework'
+                        : 'Activities'
+                    return (
+                      <span key={bullet} className="block">
+                        <span
+                          className="mb-2.5 block text-xs font-medium uppercase tracking-wider"
+                          style={{ color: COLOR.muted }}
+                        >
+                          {heading}
+                        </span>
+                        <span className="flex flex-wrap gap-2">
+                          {bullet.split(',').map((entry) => {
+                            const label = entry.trim()
+                            return (
+                              <TechPill
+                                key={label}
+                                className="rounded-xl px-2.5 py-1 text-xs font-medium leading-normal sm:text-sm"
+                              >
+                                {label}
+                              </TechPill>
+                            )
+                          })}
+                        </span>
                       </span>
-                      <span className="flex flex-wrap gap-2">
-                        {item.bullets.flatMap((b) => b.split(',')).map((course) => {
-                          const label = course.trim()
-                          return (
-                            <TechPill
-                              key={label}
-                              className="rounded-xl px-2.5 py-1 text-xs font-medium leading-normal sm:text-sm"
-                            >
-                              {label}
-                            </TechPill>
-                          )
-                        })}
-                      </span>
-                    </span>
-                  ) : (
-                    item.bullets.map((bullet) => (
-                      <span key={bullet} className="block leading-relaxed" style={BODY_STYLE}>{bullet}</span>
-                    ))
-                  )}
+                    )
+                  })}
                 </span>
               </span>
             </motion.span>

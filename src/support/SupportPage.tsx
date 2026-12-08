@@ -592,9 +592,15 @@ function InteractiveCup({
   )
 }
 
+function initialCupsFromUrl(): number {
+  if (typeof window === 'undefined') return 1
+  const raw = Number(new URLSearchParams(window.location.search).get('cups'))
+  return CUP_COUNTS.includes(raw as (typeof CUP_COUNTS)[number]) ? raw : 1
+}
+
 export function SupportPage() {
   const [drink, setDrink] = useState<Drink>('coffee')
-  const [cups, setCups] = useState<number>(1)
+  const [cups, setCups] = useState<number>(initialCupsFromUrl)
 
   useEffect(() => {
     posthog?.capture('support_page_viewed')

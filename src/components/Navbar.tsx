@@ -281,7 +281,17 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
                 href={SITE.support}
                 aria-label="Buy me a coffee"
                 title="Buy me a coffee"
-                onClick={() => posthog?.capture('nav_support_clicked', { from_page: page })}
+                onClick={(e) => {
+                  posthog?.capture('nav_support_clicked', { from_page: page })
+                  if (page === 'support') return
+                  const maxScroll = document.documentElement.scrollHeight - window.innerHeight
+                  const progress = maxScroll > 0 ? Math.min(1, Math.max(0, window.scrollY / maxScroll)) : 0
+                  const prefill = progress >= 0.75 ? 5 : progress >= 0.35 ? 3 : 1
+                  if (prefill > 1) {
+                    e.preventDefault()
+                    window.location.href = `${SITE.support}?cups=${prefill}`
+                  }
+                }}
                 className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-all duration-200 ${
                   page === 'support'
                     ? 'border-primary bg-primary text-white shadow-sm'

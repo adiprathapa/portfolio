@@ -151,7 +151,7 @@ export function About() {
         . I am really interested in building and working with full stack web apps and experimenting with ML models.
       </>,
       <>
-        Lately I've been spending most of my time on graph learning, from GNNs for cyber event data and chip placement to livestock health prediction. I still enjoy web3, stablecoins, and IPFS, and the idea of programmable money is something I keep coming back to. I'm always looking for ways to connect what I'm learning in AI with applications outside the classroom, in{' '}
+        Lately I've been focused on AI research and agent systems, from studying genomic foundation models and graph learning to building evaluation benchmarks and tooling for LLM agents. I still enjoy web3, stablecoins, and IPFS, and the idea of programmable money is something I keep coming back to. I'm always looking for ways to connect what I'm learning in AI with applications outside the classroom, in{' '}
         <button type="button" onClick={() => bringCardToTop(['card-1'])} className={HIDDEN_LINK}>
           clubs
         </button>

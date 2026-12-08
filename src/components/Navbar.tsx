@@ -220,20 +220,21 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
               <a
                 href={SITE.support}
                 aria-label="Support"
+                title="Support"
                 onClick={() => posthog?.capture('nav_link_clicked', { section: 'support', from_page: page })}
-                className={`group relative inline-flex h-10 w-10 items-center justify-center rounded-xl transition-colors duration-200 ${
+                className={`inline-flex h-9 w-9 items-center justify-center rounded-xl transition-colors duration-200 ${
                   page === 'support'
-                    ? 'bg-primary/10 text-primary'
-                    : 'text-heading/80 hover:bg-primary/10 hover:text-primary'
+                    ? 'text-primary'
+                    : 'text-heading/65 hover:text-primary'
                 }`}
               >
                 <svg
-                  width="19"
-                  height="19"
+                  width="17"
+                  height="17"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
-                  strokeWidth="1.8"
+                  strokeWidth="1.65"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   aria-hidden="true"
@@ -244,19 +245,6 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
                   <line x1="10" y1="2" x2="10" y2="4" />
                   <line x1="14" y1="2" x2="14" y2="4" />
                 </svg>
-                <span
-                  role="tooltip"
-                  className="pointer-events-none absolute left-1/2 top-full mt-2 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium opacity-0 transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
-                  style={{
-                    backgroundColor: 'rgba(255, 255, 255, 0.92)',
-                    backdropFilter: 'blur(12px)',
-                    WebkitBackdropFilter: 'blur(12px)',
-                    color: COLOR.primary,
-                    border: '1px solid rgba(6, 113, 164, 0.18)',
-                  }}
-                >
-                  Support
-                </span>
               </a>
               <RippleButton
                 className="px-4 py-1.5 text-base!"

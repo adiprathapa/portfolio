@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { motion, useAnimation, type PanInfo } from 'framer-motion'
 import type { PhotoCard } from '../../data/aboutCards'
 import { clamp } from '../../lib/math'
@@ -88,13 +88,33 @@ interface ThrowableCardProps {
   onGone: (id: string) => void
   onGrab?: () => void
   onThrowSpeed?: (speed: number) => void
+  registerThrow?: (id: string, fn: (() => Promise<void>) | null) => void
 }
 
-export function ThrowableCard({ card, zIndex, imageLoaded, onGone, onGrab, onThrowSpeed }: ThrowableCardProps) {
+export function ThrowableCard({ card, zIndex, imageLoaded, onGone, onGrab, onThrowSpeed, registerThrow }: ThrowableCardProps) {
   const controls = useAnimation()
   const cardRef = useRef<HTMLDivElement>(null)
   const sample = useRef<ThrowSample>(emptySample())
   const { rotation } = card
+
+  const flingOff = useCallback(async () => {
+    const dir = rotation >= 0 ? 1 : -1
+    const distance = clamp(window.innerWidth * 0.72, 520, 960)
+    await controls.start({
+      x: dir * distance,
+      y: -80,
+      rotate: rotation + dir * 18,
+      transition: { duration: 0.26, ease: [0.32, 0, 0.67, 0] },
+    })
+    onGone(card.id)
+    controls.set({ x: 0, y: 0, rotate: rotation, scale: 0.95 })
+    await controls.start({ opacity: 1, scale: 1, transition: { duration: 0.2, ease: 'easeOut' } })
+  }, [controls, card.id, onGone, rotation])
+
+  useEffect(() => {
+    registerThrow?.(card.id, flingOff)
+    return () => registerThrow?.(card.id, null)
+  }, [card.id, flingOff, registerThrow])
 
   const startSampling = useCallback(() => {
     sample.current = emptySample()

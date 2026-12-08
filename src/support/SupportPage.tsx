@@ -6,7 +6,6 @@ import {
   useReducedMotion,
   useSpring,
   useTransform,
-  useVelocity,
 } from 'framer-motion'
 import { ArrowIcon } from '../components/ui/icons'
 import { SITE } from '../data/site'
@@ -23,7 +22,6 @@ const DRINKS: Record<Drink, {
   liquidDeep: string
   backWave: string
   foam: string
-  steam: string
   caption: string
 }> = {
   coffee: {
@@ -34,7 +32,6 @@ const DRINKS: Record<Drink, {
     liquidDeep: '#482B1B',
     backWave: '#B48464',
     foam: '#EFE2D1',
-    steam: 'rgba(6, 113, 164, 0.28)',
     caption: '',
   },
   matcha: {
@@ -45,69 +42,348 @@ const DRINKS: Record<Drink, {
     liquidDeep: '#4A752B',
     backWave: '#B5D793',
     foam: '#E6F0D8',
-    steam: 'rgba(6, 113, 164, 0.28)',
     caption: 'cornell matcha club approved',
   },
 }
 
 const CUP_COUNTS = [1, 3, 5] as const
 
-// Seamless 180px-period wave paths (tiled across x = -40..500) for continuous liquid motion.
-const FRONT_WAVE_PATH =
-  'M -40 10 Q 5 0 50 10 T 140 10 T 230 10 T 320 10 T 410 10 T 500 10 L 500 220 L -40 220 Z'
-const FRONT_FOAM_PATH =
-  'M -40 10 Q 5 0 50 10 T 140 10 T 230 10 T 320 10 T 410 10 T 500 10 L 500 22 Q 455 32 410 22 T 320 22 T 230 22 T 140 22 T 50 22 T -40 22 Z'
-const BACK_WAVE_PATH =
-  'M -40 14 Q 5 23 50 14 T 140 14 T 230 14 T 320 14 T 410 14 T 500 14 L 500 220 L -40 220 Z'
+const COLS = 36
+const LEFT_X = 68
+const RIGHT_X = 224
+const BOTTOM_Y = 286
+const MAX_DROPS = 14
+const FOAM_SPECKS = [0.16, 0.28, 0.41, 0.54, 0.67, 0.79, 0.88]
+
+interface Drop {
+  active: boolean
+  x: number
+  y: number
+  vx: number
+  vy: number
+  r: number
+}
+
+function buildWavePath(xs: number[], ys: number[], closeBottom: boolean, foamThickness = 0): string {
+  const n = xs.length
+  let d = `M ${xs[0].toFixed(1)} ${ys[0].toFixed(1)}`
+  for (let i = 0; i < n - 1; i++) {
+    const mx = (xs[i] + xs[i + 1]) * 0.5
+    const my = (ys[i] + ys[i + 1]) * 0.5
+    d += ` Q ${xs[i].toFixed(1)} ${ys[i].toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`
+  }
+  d += ` L ${xs[n - 1].toFixed(1)} ${ys[n - 1].toFixed(1)}`
+
+  if (closeBottom) {
+    return `${d} L ${RIGHT_X} ${BOTTOM_Y} L ${LEFT_X} ${BOTTOM_Y} Z`
+  }
+
+  // Closed ribbon following the exact wave contour for the crema / matcha foam crest.
+  d += ` L ${xs[n - 1].toFixed(1)} ${(ys[n - 1] + foamThickness).toFixed(1)}`
+  for (let i = n - 1; i > 0; i--) {
+    const mx = (xs[i] + xs[i - 1]) * 0.5
+    const my = (ys[i] + ys[i - 1]) * 0.5 + foamThickness
+    d += ` Q ${xs[i].toFixed(1)} ${(ys[i] + foamThickness).toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`
+  }
+  d += ` L ${xs[0].toFixed(1)} ${(ys[0] + foamThickness).toFixed(1)} Z`
+  return d
+}
 
 function InteractiveCup({
   drink,
   cups,
-  pourKey,
-  onPour,
+  onClickCup,
 }: {
   drink: Drink
   cups: number
-  pourKey: number
-  onPour: () => void
+  onClickCup: () => void
 }) {
   const cardRef = useRef<HTMLButtonElement>(null)
+  const svgRef = useRef<SVGSVGElement>(null)
+  const backPathRef = useRef<SVGPathElement>(null)
+  const frontPathRef = useRef<SVGPathElement>(null)
+  const foamPathRef = useRef<SVGPathElement>(null)
+  const dropRefs = useRef<(SVGCircleElement | null)[]>([])
+  const speckRefs = useRef<(SVGCircleElement | null)[]>([])
+
   const reduceMotion = useReducedMotion()
 
   const mx = useMotionValue(0)
   const my = useMotionValue(0)
-  const mxVelocity = useVelocity(mx)
-
-  // Smooth 3D ceramic tilt.
-  const rotateX = useSpring(useTransform(my, [-0.5, 0.5], [11, -11]), { stiffness: 190, damping: 20 })
-  const rotateY = useSpring(useTransform(mx, [-0.5, 0.5], [-13, 13]), { stiffness: 190, damping: 20 })
-
-  // Liquid slosh reacts to both cursor position and sweep velocity.
-  const rawSlosh = useTransform([mx, mxVelocity], ([x, v]: number[]) => {
-    const clampedV = Math.max(-1.6, Math.min(1.6, v * 0.35))
-    return Math.max(-14, Math.min(14, x * 11 + clampedV * 7))
-  })
-  const slosh = useSpring(rawSlosh, { stiffness: 115, damping: 11, mass: 0.7 })
-
-  // Subtle dynamic ceramic sheen + shifting floor shadow synced to pointer.
+  const rotateX = useSpring(useTransform(my, [-0.5, 0.5], [10, -10]), { stiffness: 190, damping: 20 })
+  const rotateY = useSpring(useTransform(mx, [-0.5, 0.5], [-12, 12]), { stiffness: 190, damping: 20 })
   const sheenX = useSpring(useTransform(mx, [-0.5, 0.5], [-16, 22]), { stiffness: 170, damping: 24 })
   const shadowX = useSpring(useTransform(mx, [-0.5, 0.5], [10, -10]), { stiffness: 180, damping: 24 })
 
   const palette = DRINKS[drink]
-  const fillRatio = cups === 1 ? 0.52 : cups === 3 ? 0.74 : 0.91
-  const liquidY = 266 - fillRatio * 140
+  const fillRatio = cups === 1 ? 0.52 : cups === 3 ? 0.72 : 0.87
+  const targetSurfaceY = 266 - fillRatio * 136
+
+  // Mutable physics state stored in refs for 60fps simulation with zero React re-renders.
+  const simRef = useRef({
+    baseY: targetSurfaceY,
+    targetY: targetSurfaceY,
+    h: new Float32Array(COLS),
+    v: new Float32Array(COLS),
+    backH: new Float32Array(COLS),
+    pointer: { active: false, x: 146, y: 180, vx: 0, vy: 0 },
+    drops: Array.from({ length: MAX_DROPS }, (): Drop => ({
+      active: false, x: 146, y: 180, vx: 0, vy: 0, r: 3,
+    })),
+    speckOffset: new Float32Array(FOAM_SPECKS.length),
+  })
+
+  // Update target liquid level & give a gentle slosh whenever cup count or drink changes.
+  useEffect(() => {
+    const sim = simRef.current
+    const delta = sim.targetY - targetSurfaceY
+    sim.targetY = targetSurfaceY
+    if (Math.abs(delta) > 1) {
+      for (let i = 0; i < COLS; i++) {
+        const t = i / (COLS - 1)
+        sim.v[i] += Math.sin(t * Math.PI) * (delta > 0 ? -3.4 : 2.6)
+      }
+    }
+  }, [targetSurfaceY])
+
+  useEffect(() => {
+    const sim = simRef.current
+    // Swirl ripple when switching coffee <-> matcha.
+    for (let i = 0; i < COLS; i++) {
+      sim.v[i] += Math.sin((i / (COLS - 1)) * Math.PI * 2) * 2.4
+    }
+  }, [drink])
+
+  useEffect(() => {
+    const xs = Array.from({ length: COLS }, (_, i) => LEFT_X + (i / (COLS - 1)) * (RIGHT_X - LEFT_X))
+    const frontYs = new Array<number>(COLS)
+    const backYs = new Array<number>(COLS)
+
+    const renderStatic = () => {
+      const y = simRef.current.targetY
+      for (let i = 0; i < COLS; i++) {
+        frontYs[i] = y + Math.sin(i * 0.35) * 2
+        backYs[i] = y + 4 - Math.sin(i * 0.35) * 2
+      }
+      frontPathRef.current?.setAttribute('d', buildWavePath(xs, frontYs, true))
+      foamPathRef.current?.setAttribute('d', buildWavePath(xs, frontYs, false, 7))
+      backPathRef.current?.setAttribute('d', buildWavePath(xs, backYs, true))
+    }
+
+    if (reduceMotion) {
+      renderStatic()
+      return
+    }
+
+    let raf = 0
+    let tick = 0
+    const leftD = new Float32Array(COLS)
+    const rightD = new Float32Array(COLS)
+
+    const step = () => {
+      tick += 0.045
+      const sim = simRef.current
+      const { h, v, backH, pointer, drops, speckOffset } = sim
+
+      // Ease overall liquid level smoothly.
+      sim.baseY += (sim.targetY - sim.baseY) * 0.09
+
+      // Subtle living ambient micro-swell.
+      const ambientEdge = Math.sin(tick * 1.15) * 0.08
+      v[0] += ambientEdge
+      v[COLS - 1] -= ambientEdge * 0.8
+
+      // Cursor repulsion field: liquid parts & ducks away from the cursor, plus horizontal wake!
+      if (pointer.active) {
+        const px = pointer.x
+        const py = pointer.y
+        const surfaceDistY = Math.abs(py - sim.baseY)
+        const verticalReach = Math.max(0, 1 - surfaceDistY / 115)
+
+        if (verticalReach > 0) {
+          for (let i = 0; i < COLS; i++) {
+            const dx = xs[i] - px
+            const distSq = dx * dx
+            // Repel downward directly under cursor and push crests up just outside the radius.
+            const sigma = 26
+            const core = Math.exp(-distSq / (2 * sigma * sigma))
+            const rim = Math.exp(-Math.pow(Math.abs(dx) - 34, 2) / (2 * 16 * 16))
+            const repelDown = core * 3.8 * verticalReach
+            const rimLift = -rim * 0.85 * verticalReach
+            const wake = core * Math.max(-3.5, Math.min(3.5, pointer.vx * 0.14)) * (dx >= 0 ? -1 : 1)
+            v[i] += repelDown + rimLift + wake
+          }
+        }
+        // Decay pointer velocity so stationary cursor still holds a clean parted valley.
+        pointer.vx *= 0.82
+        pointer.vy *= 0.82
+      }
+
+      // 1D coupled spring-mass surface integration.
+      const stiffness = 0.028
+      const damping = 0.945
+      for (let i = 0; i < COLS; i++) {
+        const force = -stiffness * h[i]
+        v[i] = (v[i] + force) * damping
+        h[i] += v[i]
+        // Clamp extreme spikes inside the cup.
+        if (h[i] > 58) { h[i] = 58; v[i] *= -0.3 }
+        if (h[i] < -54) { h[i] = -54; v[i] *= -0.3 }
+      }
+
+      // Neighbor wave propagation (4 sub-passes for fast, snappy wave travel & wall reflections).
+      const spread = 0.24
+      for (let pass = 0; pass < 4; pass++) {
+        for (let i = 0; i < COLS; i++) {
+          if (i > 0) {
+            leftD[i] = spread * (h[i] - h[i - 1])
+            v[i - 1] += leftD[i]
+          }
+          if (i < COLS - 1) {
+            rightD[i] = spread * (h[i] - h[i + 1])
+            v[i + 1] += rightD[i]
+          }
+        }
+        for (let i = 0; i < COLS; i++) {
+          if (i > 0) h[i - 1] += leftD[i] * 0.5
+          if (i < COLS - 1) h[i + 1] += rightD[i] * 0.5
+        }
+      }
+
+      // Lagged back-wave layer for 3D liquid depth.
+      for (let i = 0; i < COLS; i++) {
+        const mirror = h[COLS - 1 - i] * 0.45 + h[i] * 0.25 + Math.sin(tick * 1.4 + i * 0.35) * 2.2
+        backH[i] += (mirror - backH[i]) * 0.14
+        frontYs[i] = sim.baseY + h[i]
+        backYs[i] = sim.baseY + 4 + backH[i]
+      }
+
+      frontPathRef.current?.setAttribute('d', buildWavePath(xs, frontYs, true))
+      foamPathRef.current?.setAttribute('d', buildWavePath(xs, frontYs, false, 7.5))
+      backPathRef.current?.setAttribute('d', buildWavePath(xs, backYs, true))
+
+      // Update floating foam specks riding the wave + repelled by cursor.
+      for (let s = 0; s < FOAM_SPECKS.length; s++) {
+        const el = speckRefs.current[s]
+        if (!el) continue
+        const homeX = LEFT_X + 12 + FOAM_SPECKS[s] * (RIGHT_X - LEFT_X - 24)
+        if (pointer.active) {
+          const dx = homeX + speckOffset[s] - pointer.x
+          if (Math.abs(dx) < 42) {
+            speckOffset[s] += (dx >= 0 ? 1 : -1) * (42 - Math.abs(dx)) * 0.08
+          }
+        }
+        speckOffset[s] *= 0.93
+        const sx = Math.max(LEFT_X + 12, Math.min(RIGHT_X - 12, homeX + speckOffset[s]))
+        const colF = ((sx - LEFT_X) / (RIGHT_X - LEFT_X)) * (COLS - 1)
+        const c0 = Math.max(0, Math.min(COLS - 1, Math.floor(colF)))
+        const sy = frontYs[c0] + 4 + Math.sin(tick * 2 + s) * 1.2
+        el.setAttribute('cx', sx.toFixed(1))
+        el.setAttribute('cy', sy.toFixed(1))
+      }
+
+      // Update gravity-simulated splash droplets; landing creates secondary surface ripples!
+      for (let d = 0; d < MAX_DROPS; d++) {
+        const drop = drops[d]
+        const el = dropRefs.current[d]
+        if (!el) continue
+        if (!drop.active) {
+          el.setAttribute('opacity', '0')
+          continue
+        }
+        drop.vy += 0.28
+        drop.x += drop.vx
+        drop.y += drop.vy
+        if (drop.x < LEFT_X + 10) { drop.x = LEFT_X + 10; drop.vx *= -0.6 }
+        if (drop.x > RIGHT_X - 10) { drop.x = RIGHT_X - 10; drop.vx *= -0.6 }
+
+        const colIdx = Math.max(0, Math.min(COLS - 1, Math.round(((drop.x - LEFT_X) / (RIGHT_X - LEFT_X)) * (COLS - 1))))
+        if (drop.vy > 0 && drop.y >= frontYs[colIdx] + 2) {
+          drop.active = false
+          v[colIdx] += Math.min(6, drop.vy * 0.75)
+          if (colIdx > 0) v[colIdx - 1] += drop.vy * 0.35
+          if (colIdx < COLS - 1) v[colIdx + 1] += drop.vy * 0.35
+          el.setAttribute('opacity', '0')
+        } else {
+          el.setAttribute('cx', drop.x.toFixed(1))
+          el.setAttribute('cy', drop.y.toFixed(1))
+          el.setAttribute('r', drop.r.toFixed(1))
+          el.setAttribute('opacity', '0.9')
+        }
+      }
+
+      raf = requestAnimationFrame(step)
+    }
+
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [reduceMotion])
+
+  const projectToSvg = (clientX: number, clientY: number) => {
+    const svg = svgRef.current
+    if (!svg) return null
+    const rect = svg.getBoundingClientRect()
+    return {
+      x: ((clientX - rect.left) / rect.width) * 320,
+      y: ((clientY - rect.top) / rect.height) * 320,
+    }
+  }
 
   const handleMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (reduceMotion) return
     const rect = cardRef.current?.getBoundingClientRect()
-    if (!rect) return
-    mx.set((e.clientX - rect.left) / rect.width - 0.5)
-    my.set((e.clientY - rect.top) / rect.height - 0.5)
+    if (rect) {
+      mx.set((e.clientX - rect.left) / rect.width - 0.5)
+      my.set((e.clientY - rect.top) / rect.height - 0.5)
+    }
+    const pt = projectToSvg(e.clientX, e.clientY)
+    if (!pt) return
+    const p = simRef.current.pointer
+    if (p.active) {
+      p.vx = pt.x - p.x
+      p.vy = pt.y - p.y
+    }
+    p.x = pt.x
+    p.y = pt.y
+    p.active = true
   }
 
   const handleLeave = () => {
     mx.set(0)
     my.set(0)
+    simRef.current.pointer.active = false
+  }
+
+  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const pt = projectToSvg(e.clientX, e.clientY)
+    if (!reduceMotion && pt) {
+      const sim = simRef.current
+      const clampedX = Math.max(LEFT_X + 14, Math.min(RIGHT_X - 14, pt.x))
+      const centerCol = Math.round(((clampedX - LEFT_X) / (RIGHT_X - LEFT_X)) * (COLS - 1))
+
+      // Shockwave crater at click point + upward collar around it.
+      for (let i = 0; i < COLS; i++) {
+        const dist = Math.abs(i - centerCol)
+        if (dist <= 3) sim.v[i] += (4 - dist) * 5.2
+        else if (dist <= 7) sim.v[i] -= (8 - dist) * 1.9
+      }
+
+      // Launch physics-simulated splash droplets from the impact spot.
+      let spawned = 0
+      for (let d = 0; d < MAX_DROPS && spawned < 8; d++) {
+        const drop = sim.drops[d]
+        if (drop.active) continue
+        const spreadAngle = (spawned / 7 - 0.5) * 2.1 + (Math.random() - 0.5) * 0.35
+        drop.active = true
+        drop.x = clampedX + (Math.random() - 0.5) * 16
+        drop.y = sim.baseY + sim.h[centerCol] - 2
+        drop.vx = spreadAngle * (2.2 + Math.random() * 1.8)
+        drop.vy = -(4.6 + Math.random() * 3.4)
+        drop.r = 2.2 + Math.random() * 2.4
+        spawned++
+      }
+    }
+    onClickCup()
   }
 
   return (
@@ -115,10 +391,10 @@ function InteractiveCup({
       <motion.button
         ref={cardRef}
         type="button"
-        onClick={onPour}
+        onClick={handleClick}
         onPointerMove={handleMove}
         onPointerLeave={handleLeave}
-        aria-label={`Pour ${palette.label}`}
+        aria-label={`Splash ${palette.label}`}
         className="group relative cursor-pointer select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0671A4]"
         style={{
           perspective: 960,
@@ -126,11 +402,12 @@ function InteractiveCup({
           rotateY: reduceMotion ? 0 : rotateY,
           transformStyle: 'preserve-3d',
         }}
-        whileHover={reduceMotion ? undefined : { scale: 1.025 }}
-        whileTap={reduceMotion ? undefined : { scale: 0.97 }}
+        whileHover={reduceMotion ? undefined : { scale: 1.02 }}
+        whileTap={reduceMotion ? undefined : { scale: 0.975 }}
         transition={{ type: 'spring', stiffness: 320, damping: 22 }}
       >
         <svg
+          ref={svgRef}
           width="340"
           height="330"
           viewBox="0 0 320 320"
@@ -142,6 +419,9 @@ function InteractiveCup({
             <clipPath id="cup-interior">
               <path d="M76 116 L216 116 L202 254 C200 266 190 274 176 274 L116 274 C102 274 92 266 90 254 Z" />
             </clipPath>
+            <clipPath id="cup-splash-zone">
+              <path d="M52 24 L240 24 L202 254 C200 266 190 274 176 274 L116 274 C102 274 92 266 90 254 Z" />
+            </clipPath>
             <clipPath id="cup-body-clip">
               <path d="M68 110 L224 110 L209 258 C207 273 194 282 178 282 L114 282 C98 282 85 273 83 258 Z" />
             </clipPath>
@@ -149,17 +429,17 @@ function InteractiveCup({
               <motion.stop
                 offset="0%"
                 animate={{ stopColor: palette.liquidTop }}
-                transition={{ duration: 0.55, ease: 'easeInOut' }}
+                transition={{ duration: 0.5, ease: 'easeInOut' }}
               />
               <motion.stop
                 offset="48%"
                 animate={{ stopColor: palette.liquidMid }}
-                transition={{ duration: 0.55, ease: 'easeInOut' }}
+                transition={{ duration: 0.5, ease: 'easeInOut' }}
               />
               <motion.stop
                 offset="100%"
                 animate={{ stopColor: palette.liquidDeep }}
-                transition={{ duration: 0.55, ease: 'easeInOut' }}
+                transition={{ duration: 0.5, ease: 'easeInOut' }}
               />
             </linearGradient>
             <linearGradient id="cup-sheen" x1="0" y1="0" x2="1" y2="0">
@@ -182,34 +462,6 @@ function InteractiveCup({
             fill="url(#cup-shadow)"
             style={{ x: reduceMotion ? 0 : shadowX }}
           />
-
-          {/* Organic swaying steam wisps */}
-          {!reduceMotion && [
-            { x: 116, delay: 0, drift: 5 },
-            { x: 146, delay: 0.7, drift: -6 },
-            { x: 176, delay: 1.4, drift: 4 },
-          ].map(({ x, delay, drift }) => (
-            <motion.path
-              key={x}
-              d={`M ${x} 96 C ${x - 10} 78 ${x + 10} 62 ${x - 4} 42 C ${x - 10} 32 ${x + 4} 22 ${x} 16`}
-              stroke={palette.steam}
-              strokeWidth="3.5"
-              strokeLinecap="round"
-              fill="none"
-              initial={{ opacity: 0, y: 12, x: 0 }}
-              animate={{
-                opacity: [0, 0.75, 0.5, 0],
-                y: [6, -8, -18, -28],
-                x: [0, drift, -drift * 0.5, drift * 0.4],
-              }}
-              transition={{
-                duration: 3.1,
-                repeat: Infinity,
-                delay,
-                ease: 'easeInOut',
-              }}
-            />
-          ))}
 
           {/* Ceramic mug handle */}
           <path
@@ -235,84 +487,46 @@ function InteractiveCup({
             strokeWidth="2"
           />
 
-          {/* Liquid interior: continuous dual-layer waves + velocity slosh + pour ripple */}
+          {/* Coupled spring-column wave liquid inside the mug */}
           <g clipPath="url(#cup-interior)">
-            <motion.g
-              animate={{ y: liquidY }}
-              transition={{ type: 'spring', stiffness: 95, damping: 14, mass: 0.9 }}
-              style={{
-                rotate: reduceMotion ? 0 : slosh,
-                originX: '146px',
-                originY: '8px',
-              }}
-            >
-              {/* Back translucent wave drifting right-to-left */}
-              <motion.path
-                d={BACK_WAVE_PATH}
-                animate={{
-                  fill: palette.backWave,
-                  x: reduceMotion ? 0 : [0, -180],
-                }}
-                transition={{
-                  fill: { duration: 0.55, ease: 'easeInOut' },
-                  x: { duration: 4.8, repeat: Infinity, ease: 'linear' },
-                }}
-                opacity="0.52"
+            <motion.path
+              ref={backPathRef}
+              animate={{ fill: palette.backWave }}
+              transition={{ duration: 0.5, ease: 'easeInOut' }}
+              opacity="0.52"
+            />
+            <path ref={frontPathRef} fill="url(#cup-liquid)" />
+            <motion.path
+              ref={foamPathRef}
+              animate={{ fill: palette.foam }}
+              transition={{ duration: 0.5, ease: 'easeInOut' }}
+              opacity="0.9"
+            />
+            {FOAM_SPECKS.map((_, i) => (
+              <motion.circle
+                key={`speck-${i}`}
+                ref={(el) => { speckRefs.current[i] = el }}
+                r={i % 2 === 0 ? 2.4 : 1.7}
+                animate={{ fill: palette.foam }}
+                transition={{ duration: 0.5, ease: 'easeInOut' }}
+                opacity="0.72"
               />
-
-              {/* Front rich wave + crema/foam drifting left-to-right */}
-              <motion.g
-                animate={{ x: reduceMotion ? 0 : [-180, 0] }}
-                transition={{ duration: 3.4, repeat: Infinity, ease: 'linear' }}
-              >
-                <path d={FRONT_WAVE_PATH} fill="url(#cup-liquid)" />
-                <motion.path
-                  d={FRONT_FOAM_PATH}
-                  animate={{ fill: palette.foam }}
-                  transition={{ duration: 0.55, ease: 'easeInOut' }}
-                  opacity="0.92"
-                />
-              </motion.g>
-            </motion.g>
-
-            {/* Subtle expanding surface ripple when pouring */}
-            <AnimatePresence>
-              {!reduceMotion && pourKey > 0 && (
-                <motion.ellipse
-                  key={`ripple-${pourKey}`}
-                  cx="146"
-                  cy={liquidY + 12}
-                  rx="14"
-                  ry="4"
-                  stroke={palette.foam}
-                  strokeWidth="2.2"
-                  fill="none"
-                  initial={{ scaleX: 0.4, scaleY: 0.5, opacity: 0.85 }}
-                  animate={{ scaleX: 3.6, scaleY: 1.5, opacity: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.65, ease: 'easeOut' }}
-                  style={{ originX: '146px', originY: `${liquidY + 12}px` }}
-                />
-              )}
-            </AnimatePresence>
+            ))}
           </g>
 
-          {/* Silky pour stream briefly entering from above the rim */}
-          <AnimatePresence>
-            {!reduceMotion && pourKey > 0 && (
-              <motion.path
-                key={`stream-${pourKey}`}
-                d={`M 146 68 L 146 ${liquidY + 14}`}
-                stroke={palette.liquidTop}
-                strokeWidth="7"
-                strokeLinecap="round"
-                initial={{ pathLength: 0, opacity: 0.85 }}
-                animate={{ pathLength: [0, 1, 1], opacity: [0.85, 0.85, 0] }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.48, ease: 'easeInOut' }}
+          {/* Splash droplets that arc above the rim and fall back into the liquid */}
+          <g clipPath="url(#cup-splash-zone)" pointerEvents="none">
+            {Array.from({ length: MAX_DROPS }, (_, i) => (
+              <motion.circle
+                key={`drop-${i}`}
+                ref={(el) => { dropRefs.current[i] = el }}
+                r="3"
+                opacity="0"
+                animate={{ fill: i % 3 === 0 ? palette.foam : palette.liquidTop }}
+                transition={{ duration: 0.5, ease: 'easeInOut' }}
               />
-            )}
-          </AnimatePresence>
+            ))}
+          </g>
 
           {/* Pointer-reactive ceramic specular sheen */}
           <g clipPath="url(#cup-body-clip)" pointerEvents="none">
@@ -351,7 +565,7 @@ function InteractiveCup({
             rx="68"
             ry="6"
             animate={{ fill: palette.foam }}
-            transition={{ duration: 0.55, ease: 'easeInOut' }}
+            transition={{ duration: 0.5, ease: 'easeInOut' }}
             opacity="0.55"
           />
         </svg>
@@ -381,23 +595,16 @@ function InteractiveCup({
 export function SupportPage() {
   const [drink, setDrink] = useState<Drink>('coffee')
   const [cups, setCups] = useState<number>(1)
-  const [pourKey, setPourKey] = useState<number>(0)
 
   useEffect(() => {
     posthog?.capture('support_page_viewed')
   }, [])
-
-  const selectCups = (count: number) => {
-    setCups(count)
-    setPourKey((k) => k + 1)
-  }
 
   const cycleCups = () => {
     setCups((current) => {
       const idx = CUP_COUNTS.indexOf(current as (typeof CUP_COUNTS)[number])
       return CUP_COUNTS[(idx + 1) % CUP_COUNTS.length]
     })
-    setPourKey((k) => k + 1)
   }
 
   const palette = DRINKS[drink]
@@ -469,7 +676,7 @@ export function SupportPage() {
                   <button
                     key={count}
                     type="button"
-                    onClick={() => selectCups(count)}
+                    onClick={() => setCups(count)}
                     className="cursor-pointer rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
                     style={{
                       backgroundColor: active ? COLOR.primary : 'transparent',
@@ -512,7 +719,7 @@ export function SupportPage() {
         </div>
 
         <div className="flex justify-center lg:col-span-6">
-          <InteractiveCup drink={drink} cups={cups} pourKey={pourKey} onPour={cycleCups} />
+          <InteractiveCup drink={drink} cups={cups} onClickCup={cycleCups} />
         </div>
       </div>
     </div>

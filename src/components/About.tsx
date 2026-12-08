@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import { GradientText } from './ui/gradient-text'
 import { ThrowableCard } from './about/ThrowableCard'
@@ -11,24 +11,19 @@ import { warmDocument } from '../lib/prefetch'
 import { scrollToSection } from '../lib/scrollToSection'
 import { announceHomeSectionNavigation } from '../lib/homeSectionNavigation'
 import { openEducation } from '../lib/openEducation'
-import { projectPath } from '../data/projects'
 import { PRIMARY, TEXT } from '../lib/theme'
 import { useInView } from '../hooks/useInView'
 
-const PROJECTS_INDEX = '/projects/'
 const warmAnimePage = () => warmDocument(SITE.anime)
 const warmSupportPage = () => warmDocument(SITE.support)
-const warmProjectsPage = () => warmDocument(PROJECTS_INDEX)
 
 const HIDDEN_LINK =
-  'inline-block rounded-sm transition-colors duration-200 hover:animate-[shake_0.4s_ease-in-out] hover:text-primary focus-visible:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:hover:animate-none'
+  'inline-block cursor-pointer rounded-sm transition-colors duration-200 hover:animate-[shake_0.4s_ease-in-out] hover:text-primary focus-visible:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:hover:animate-none'
 
-function goToSection(section: string) {
-  return (e: MouseEvent<HTMLAnchorElement>) => {
-    e.preventDefault()
-    announceHomeSectionNavigation(section)
-    scrollToSection(section)
-  }
+function goToOpenSource(e: MouseEvent<HTMLAnchorElement>) {
+  e.preventDefault()
+  announceHomeSectionNavigation('#open-source')
+  scrollToSection('#open-source')
 }
 
 function goToEducation(id: 'cornell' | 'highschool') {
@@ -39,78 +34,6 @@ function goToEducation(id: 'cornell' | 'highschool') {
     requestAnimationFrame(() => requestAnimationFrame(() => scrollToSection('#education')))
   }
 }
-
-function ProjectLink({ slug, children }: { slug: string; children: ReactNode }) {
-  const href = projectPath(slug)
-  const warm = () => warmDocument(href)
-  return (
-    <a href={href} onMouseEnter={warm} onFocus={warm} onTouchStart={warm} className={HIDDEN_LINK}>
-      {children}
-    </a>
-  )
-}
-
-const PARAGRAPHS: ReactNode[] = [
-  <>
-    I'm a Computer Science student at{' '}
-    <a href="#education" onClick={goToEducation('cornell')} className={HIDDEN_LINK}>
-      Cornell
-    </a>{' '}
-    minoring in AI, originally from{' '}
-    <a href="#education" onClick={goToEducation('highschool')} className={HIDDEN_LINK}>
-      Nebraska
-    </a>
-    . I am really interested in building and working with{' '}
-    <a href="#projects" onClick={goToSection('#projects')} className={HIDDEN_LINK}>
-      full stack web apps
-    </a>{' '}
-    and experimenting with{' '}
-    <a href={PROJECTS_INDEX} onMouseEnter={warmProjectsPage} onFocus={warmProjectsPage} onTouchStart={warmProjectsPage} className={HIDDEN_LINK}>
-      ML models
-    </a>
-    .
-  </>,
-  <>
-    Lately I've been spending most of my time on{' '}
-    <ProjectLink slug="graph-attention">graph learning</ProjectLink>, from GNNs for{' '}
-    <a href="#experience" onClick={goToSection('#experience')} className={HIDDEN_LINK}>
-      cyber event data
-    </a>{' '}
-    and <ProjectLink slug="macroplace">chip placement</ProjectLink> to{' '}
-    <ProjectLink slug="tauron">livestock health prediction</ProjectLink>. I still enjoy web3,{' '}
-    <ProjectLink slug="helicity">stablecoins</ProjectLink>, and IPFS, and the idea of programmable money is something I keep coming back to. I'm always looking for ways to connect what I'm learning in AI with applications outside the classroom, in{' '}
-    <a href="#experience" onClick={goToSection('#experience')} className={HIDDEN_LINK}>
-      clubs
-    </a>
-    ,{' '}
-    <a href={PROJECTS_INDEX} onMouseEnter={warmProjectsPage} onFocus={warmProjectsPage} onTouchStart={warmProjectsPage} className={HIDDEN_LINK}>
-      hackathons
-    </a>
-    , and through{' '}
-    <a href="#open-source" onClick={goToSection('#open-source')} className={HIDDEN_LINK}>
-      open source work
-    </a>
-    .
-  </>,
-  <>
-    Outside of code, I'm an Eagle Scout who still loves getting outdoors, camping, hiking, that kind of thing. When I'm not on a trail, you'll probably find me{' '}
-    <ProjectLink slug="hexmend">gaming</ProjectLink>, tinkering with some new tech, grabbing a{' '}
-    <a href={SITE.support} onMouseEnter={warmSupportPage} onFocus={warmSupportPage} onTouchStart={warmSupportPage} className={HIDDEN_LINK}>
-      sweet treat or drink
-    </a>
-    , or catching up on{' '}
-    <a
-      href={SITE.anime}
-      onMouseEnter={warmAnimePage}
-      onFocus={warmAnimePage}
-      onTouchStart={warmAnimePage}
-      className={HIDDEN_LINK}
-    >
-      anime
-    </a>{' '}
-    and other shows.
-  </>,
-]
 
 function DragHintIcon() {
   return (
@@ -126,6 +49,12 @@ function DragHintIcon() {
 export function About() {
   // order[0] is the top of the stack; a thrown card moves to the end.
   const [order, setOrder] = useState(() => photoCards.map((_, i) => i))
+  const orderRef = useRef(order)
+  useEffect(() => { orderRef.current = order }, [order])
+
+  const throwFns = useRef(new Map<string, () => Promise<void>>())
+  const cycling = useRef(false)
+
   const [hasGrabbed, setHasGrabbed] = useState(false)
   const [lastThrow, setLastThrow] = useState<{ speed: number; message: string } | null>(null)
   const [mediaActive, setMediaActive] = useState(false)
@@ -172,6 +101,99 @@ export function About() {
     setLastThrow({ speed, message: throwMessage(speed) })
   }, [])
 
+  const registerThrow = useCallback((id: string, fn: (() => Promise<void>) | null) => {
+    if (fn) throwFns.current.set(id, fn)
+    else throwFns.current.delete(id)
+  }, [])
+
+  const bringCardToTop = useCallback(async (targetIds: readonly string[]) => {
+    if (cycling.current) return
+    const current = orderRef.current
+    const topId = photoCards[current[0]]?.id
+    const wantNext = targetIds.includes(topId) && targetIds.length > 1
+    const targetIdx = current.findIndex((cardIndex, pos) => {
+      const id = photoCards[cardIndex]?.id
+      if (!targetIds.includes(id)) return false
+      return wantNext ? pos > 0 : true
+    })
+    if (targetIdx <= 0) return
+
+    cycling.current = true
+    setHasGrabbed(true)
+    const idsToThrow = current.slice(0, targetIdx).map((cardIndex) => photoCards[cardIndex].id)
+    try {
+      for (let i = 0; i < idsToThrow.length; i++) {
+        const fn = throwFns.current.get(idsToThrow[i])
+        if (!fn) continue
+        const p = fn()
+        if (i < idsToThrow.length - 1) {
+          await new Promise((r) => window.setTimeout(r, 110))
+        } else {
+          await p
+        }
+      }
+    } finally {
+      cycling.current = false
+    }
+  }, [])
+
+  const paragraphs: ReactNode[] = useMemo(
+    () => [
+      <>
+        I'm a Computer Science student at{' '}
+        <a href="#education" onClick={goToEducation('cornell')} className={HIDDEN_LINK}>
+          Cornell
+        </a>{' '}
+        minoring in AI, originally from{' '}
+        <a href="#education" onClick={goToEducation('highschool')} className={HIDDEN_LINK}>
+          Nebraska
+        </a>
+        . I am really interested in building and working with full stack web apps and experimenting with ML models.
+      </>,
+      <>
+        Lately I've been spending most of my time on graph learning, from GNNs for cyber event data and chip placement to livestock health prediction. I still enjoy web3, stablecoins, and IPFS, and the idea of programmable money is something I keep coming back to. I'm always looking for ways to connect what I'm learning in AI with applications outside the classroom, in{' '}
+        <button type="button" onClick={() => bringCardToTop(['card-1'])} className={HIDDEN_LINK}>
+          clubs
+        </button>
+        ,{' '}
+        <button type="button" onClick={() => bringCardToTop(['card-2'])} className={HIDDEN_LINK}>
+          hackathons
+        </button>
+        , and through{' '}
+        <a href="#open-source" onClick={goToOpenSource} className={HIDDEN_LINK}>
+          open source work
+        </a>
+        .
+      </>,
+      <>
+        Outside of code, I'm an{' '}
+        <button type="button" onClick={() => bringCardToTop(['card-4', 'card-5'])} className={HIDDEN_LINK}>
+          Eagle Scout
+        </button>{' '}
+        who still loves getting outdoors, camping,{' '}
+        <button type="button" onClick={() => bringCardToTop(['card-6'])} className={HIDDEN_LINK}>
+          hiking
+        </button>
+        , that kind of thing. When I'm not on a trail, you'll probably find me gaming, tinkering with some new tech, grabbing a{' '}
+        <a href={SITE.support} onMouseEnter={warmSupportPage} onFocus={warmSupportPage} onTouchStart={warmSupportPage} className={HIDDEN_LINK}>
+          sweet treat or drink
+        </a>
+        , or catching up on{' '}
+        <a
+          href={SITE.anime}
+          onMouseEnter={warmAnimePage}
+          onFocus={warmAnimePage}
+          onTouchStart={warmAnimePage}
+          className={HIDDEN_LINK}
+        >
+          anime
+        </a>{' '}
+        and other shows.
+      </>,
+    ],
+    [bringCardToTop],
+  )
+
   return (
     <section
       ref={sectionRef}
@@ -192,11 +214,11 @@ export function About() {
                 About me
               </GradientText>
             </motion.div>
-            {PARAGRAPHS.map((paragraph, i) => (
+            {paragraphs.map((paragraph, i) => (
               <motion.p
                 key={i}
                 variants={heroChild}
-                className={`leading-relaxed text-black ${i < PARAGRAPHS.length - 1 ? 'mb-4' : ''}`}
+                className={`leading-relaxed text-black ${i < paragraphs.length - 1 ? 'mb-4' : ''}`}
                 style={{ fontSize: TEXT.body }}
               >
                 {paragraph}
@@ -219,6 +241,7 @@ export function About() {
                 onGone={handleGone}
                 onGrab={handleGrab}
                 onThrowSpeed={handleThrowSpeed}
+                registerThrow={registerThrow}
               />
             ))}
           </div>

@@ -216,7 +216,7 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
               })}
             </nav>
 
-            <div className="hidden items-center lg:flex" style={{ gap: '0.85rem' }}>
+            <div className="hidden items-center lg:flex" style={{ gap: '0.65rem' }}>
               <RippleButton
                 className="px-4 py-1.5 text-base!"
                 rippleColor={COLOR.accent}
@@ -248,6 +248,26 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
                   <ArrowIcon hovered={ctaHovered} />
                 </span>
               </RippleButton>
+
+              <a
+                href={SITE.support}
+                aria-label="Buy me a coffee"
+                title="Buy me a coffee"
+                onClick={() => posthog?.capture('nav_support_clicked', { from_page: page })}
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-full border transition-all duration-200 ${
+                  page === 'support'
+                    ? 'border-primary bg-primary text-white shadow-sm'
+                    : 'border-primary/15 bg-primary/8 text-primary hover:border-primary/30 hover:bg-primary/15'
+                }`}
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
+                  <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
+                  <line x1="6" x2="6" y1="2" y2="4" />
+                  <line x1="10" x2="10" y1="2" y2="4" />
+                  <line x1="14" x2="14" y1="2" y2="4" />
+                </svg>
+              </a>
 
               <a
                 href={`${SITE.linkedin}/`}

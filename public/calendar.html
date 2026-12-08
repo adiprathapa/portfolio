@@ -164,6 +164,25 @@
       .nav-cta:hover .arrow-chevron { display: none; }
       .nav-cta:hover .arrow-full { display: inline; }
 
+      .nav-support {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: 9999px;
+        border: 1px solid rgba(6, 113, 164, 0.16);
+        background: rgba(6, 113, 164, 0.08);
+        color: var(--primary);
+        text-decoration: none;
+        transition: background-color 0.2s, border-color 0.2s;
+      }
+
+      .nav-support:hover {
+        background: rgba(6, 113, 164, 0.15);
+        border-color: rgba(6, 113, 164, 0.3);
+      }
+
       .avatar-link {
         display: inline-flex;
         align-items: center;
@@ -412,12 +431,21 @@
           <a class="nav-link" href="/#contact">Contact</a>
         </nav>
 
-        <div class="nav-right" style="display: flex; align-items: center; gap: 0.85rem;">
+        <div class="nav-right" style="display: flex; align-items: center; gap: 0.65rem;">
           <a class="nav-cta active" href="/calendar.html" data-warm-page="calendar">
             <span>Let's talk</span>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path class="arrow-chevron" d="M8 5l7 7-7 7" />
               <path class="arrow-full" d="M5 12h14" /><path class="arrow-full" d="M12 5l7 7-7 7" />
+            </svg>
+          </a>
+          <a class="nav-support" href="/support/" aria-label="Buy me a coffee" title="Buy me a coffee">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
+              <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
+              <line x1="6" x2="6" y1="2" y2="4" />
+              <line x1="10" x2="10" y1="2" y2="4" />
+              <line x1="14" x2="14" y1="2" y2="4" />
             </svg>
           </a>
           <a href="https://www.linkedin.com/in/adi-prathapa/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn profile" class="avatar-link">

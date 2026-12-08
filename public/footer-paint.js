@@ -246,49 +246,9 @@
     };
   }
 
-  function setupFooterClocks() {
+  function setupFooterBrand() {
     var content = document.querySelector('.video-footer__content');
-    if (!content || content.querySelector('.video-footer__clocks')) return;
-
-    var zones = [
-      { city: 'Ithaca, NY', timeZone: 'America/New_York' },
-      { city: 'Omaha, NE', timeZone: 'America/Chicago' }
-    ];
-
-    var ticks = '';
-    for (var t = 0; t < 12; t++) {
-      var major = t % 3 === 0;
-      ticks += '<line x1="50" y1="' + (major ? '8' : '9.5') + '" x2="50" y2="' + (major ? '14.5' : '12.5') +
-        '" stroke="' + (major ? 'rgba(255, 255, 255, 0.72)' : 'rgba(255, 255, 255, 0.32)') +
-        '" stroke-width="' + (major ? '1.8' : '1.2') +
-        '" stroke-linecap="round" transform="rotate(' + (t * 30) + ' 50 50)" />';
-    }
-
-    var wrap = document.createElement('div');
-    wrap.className = 'video-footer__clocks';
-    wrap.setAttribute('aria-label', 'Local clocks for Ithaca, NY and Omaha, NE');
-
-    var refs = zones.map(function (z) {
-      var item = document.createElement('div');
-      item.className = 'video-footer__clock';
-      item.innerHTML =
-        '<svg class="video-footer__clock-face" viewBox="0 0 100 100" fill="none" aria-hidden="true">' +
-          '<circle cx="50" cy="50" r="47" fill="rgba(255, 255, 255, 0.06)" stroke="rgba(255, 255, 255, 0.34)" stroke-width="1.5" />' +
-          ticks +
-          '<line data-hand="hour" x1="50" y1="50" x2="50" y2="27" stroke="#ffffff" stroke-width="2.8" stroke-linecap="round" />' +
-          '<line data-hand="minute" x1="50" y1="50" x2="50" y2="18" stroke="rgba(255, 255, 255, 0.92)" stroke-width="2" stroke-linecap="round" />' +
-          '<line data-hand="second" x1="50" y1="56" x2="50" y2="16" stroke="#38BDF8" stroke-width="1.3" stroke-linecap="round" />' +
-          '<circle cx="50" cy="50" r="2.8" fill="#ffffff" />' +
-        '</svg>' +
-        '<span class="video-footer__clock-city">' + z.city + '</span>';
-      wrap.appendChild(item);
-      return {
-        timeZone: z.timeZone,
-        hour: item.querySelector('[data-hand="hour"]'),
-        minute: item.querySelector('[data-hand="minute"]'),
-        second: item.querySelector('[data-hand="second"]')
-      };
-    });
+    if (!content || content.querySelector('.video-footer__brand-col')) return;
 
     var brandCol = document.createElement('div');
     brandCol.className = 'video-footer__brand-col';
@@ -296,48 +256,20 @@
     logo.href = '/#top';
     logo.className = 'video-footer__logo';
     logo.textContent = 'Adi Prathapa';
+    var tagline = document.createElement('p');
+    tagline.className = 'video-footer__tagline';
+    tagline.textContent = 'CS & AI at Cornell University';
     brandCol.appendChild(logo);
-    brandCol.appendChild(wrap);
+    brandCol.appendChild(tagline);
     content.insertBefore(brandCol, content.firstChild);
 
     var oldBottomLogo = document.querySelector('.video-footer__bottom-logo');
     if (oldBottomLogo) oldBottomLogo.remove();
-
-    function tick() {
-      var now = new Date();
-      refs.forEach(function (r) {
-        var parts = new Intl.DateTimeFormat('en-US', {
-          timeZone: r.timeZone,
-          hour: 'numeric',
-          minute: '2-digit',
-          second: '2-digit',
-          hour12: false
-        }).formatToParts(now);
-
-        function read(type) {
-          for (var i = 0; i < parts.length; i++) {
-            if (parts[i].type === type) return Number(parts[i].value);
-          }
-          return 0;
-        }
-
-        var h = read('hour') % 24;
-        var m = read('minute');
-        var s = read('second');
-
-        r.hour.setAttribute('transform', 'rotate(' + (((h % 12) + m / 60) * 30) + ' 50 50)');
-        r.minute.setAttribute('transform', 'rotate(' + ((m + s / 60) * 6) + ' 50 50)');
-        r.second.setAttribute('transform', 'rotate(' + (s * 6) + ' 50 50)');
-      });
-    }
-
-    tick();
-    window.setInterval(tick, 1000);
   }
 
   function init() {
     setupHomeSectionLinks();
-    setupFooterClocks();
+    setupFooterBrand();
     var el = document.querySelector('.video-footer__word');
     if (!el) return;
     setupVideoLoading(el);

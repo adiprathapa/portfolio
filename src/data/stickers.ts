@@ -56,10 +56,10 @@ export const stickers: Sticker[] = [
     hoverArea: area('24%', '32%', '36%', '47%'),
   },
   {
-    src: '/sticker-frog.png', alt: 'TrexQuant', gameName: 'TrexQuant', round: 12,
-    label: 'From first Career Fair at Cornell', tooltipTop: -56,
+    src: '/sticker-roblox.png', alt: 'Roblox', gameName: 'Roblox', round: 12,
+    label: 'From Roblox event', tooltipTop: -56,
     position: () => ({ bottom: 'calc(10% + 91px)', left: 'calc(70% + 40px)', width: '14.4%' }),
-    hoverArea: area('7%', '8%', '85%', '85%'),
+    hoverArea: area('4%', '4%', '92%', '92%'),
   },
   {
     src: '/sticker-c2s2.png', alt: 'C2S2', gameName: 'C2S2', round: 5,

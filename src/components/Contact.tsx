@@ -108,7 +108,7 @@ export function Contact() {
 
   const reservedHeight = useReservedPanelHeight(
     game.active ? gamePanelRef : gameButtonRef,
-    isLg && laptopOpen,
+    isLg,
     [game.active, game.finished, game.round, game.roundAccuracy],
   )
 

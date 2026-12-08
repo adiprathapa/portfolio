@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPTY_CELL, ROWS } from './contributions'
+import { recordArcadeScore } from '../../lib/arcadeScores'
 
 export type SnakePhase = 'idle' | 'playing' | 'over'
 type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT'
@@ -54,6 +55,7 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
     setPhase('over')
     stopTimer()
     setBest((b) => Math.max(b, scoreRef.current))
+    if (scoreRef.current > 0) recordArcadeScore('snake', scoreRef.current)
   }, [stopTimer])
 
   // Kept in a ref so the scheduled timeout always calls the latest closure.

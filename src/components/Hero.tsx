@@ -18,9 +18,9 @@ import { useInView } from '../hooks/useInView'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 
 const HEADING_SIZE = 'clamp(2rem, 5vw, 4.5rem)'
-/** The tooltip zone extends past the heading so the pointer can reach it. */
+/** The tooltip zone extends above the heading so the pointer can reach it without dismissing. */
 const ZONE_PAD = 40
-const ZONE_BOTTOM_EXTRA = 200
+const ZONE_TOP_EXTRA = 170
 
 /** Dismisses the tooltip once the pointer leaves the heading plus its popover, or when the page scrolls. */
 function useTooltipDismiss(active: boolean, headingRef: React.RefObject<HTMLElement | null>, dismiss: () => void) {
@@ -32,8 +32,8 @@ function useTooltipDismiss(active: boolean, headingRef: React.RefObject<HTMLElem
       const inZone =
         e.clientX >= rect.left - ZONE_PAD &&
         e.clientX <= rect.right + ZONE_PAD &&
-        e.clientY >= rect.top - ZONE_PAD &&
-        e.clientY <= rect.bottom + ZONE_BOTTOM_EXTRA
+        e.clientY >= rect.top - ZONE_TOP_EXTRA &&
+        e.clientY <= rect.bottom + ZONE_PAD
       if (!inZone) dismiss()
     }
     const onScroll = () => dismiss()
@@ -121,7 +121,11 @@ export function Hero() {
               <span
                 className="text-primary"
                 style={{ cursor: headingHovered ? 'none' : undefined }}
-                onMouseEnter={() => { if (!isMobile) setHeadingHovered(true) }}
+                onMouseEnter={(e) => {
+                  if (isMobile) return
+                  setCursor({ x: e.clientX, y: e.clientY })
+                  setHeadingHovered(true)
+                }}
                 onMouseLeave={() => { setHeadingHovered(false); setHoveredWordIndex(null) }}
                 onMouseMove={(e) => {
                   if (isMobile) return
@@ -146,8 +150,8 @@ export function Hero() {
             style={{
               // Pull the subtitle into the h1's reserved second line, scaled to
               // the heading so tall scripts (Telugu) still clear it on tablets.
-              marginTop: isMobile ? '-20px' : tooltipActive ? '92px' : `calc(-0.75 * ${HEADING_SIZE} - 24px)`,
-              transition: 'margin-top 280ms ease',
+              // Keep this constant on hover so the heading never shifts under the cursor.
+              marginTop: isMobile ? '-20px' : `calc(-0.75 * ${HEADING_SIZE} - 24px)`,
               fontSize: TEXT.body,
             }}
           >
@@ -216,14 +220,16 @@ export function Hero() {
         </motion.div>
       </motion.div>
 
-      {headingHovered && (
-        <MagnifierLens
-          headingRef={headingRef}
-          cursor={cursor}
-          text={displayText}
-          greeting={current}
-        />
-      )}
+      <AnimatePresence>
+        {headingHovered && (
+          <MagnifierLens
+            headingRef={headingRef}
+            cursor={cursor}
+            text={displayText}
+            greeting={current}
+          />
+        )}
+      </AnimatePresence>
 
       <EdgeFade />
     </section>

@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { PillButton } from '../ui/pill-button'
 import { useCanHoverRef } from '../../hooks/useMediaQuery'
+import { recordArcadeScore } from '../../lib/arcadeScores'
 import { COLOR, PRIMARY, TEXT } from '../../lib/theme'
 import { formatClock } from '../../lib/time'
 import { DECK_POOL } from './deck'
@@ -15,7 +16,17 @@ export function ConveyorMatchGame({ onClose }: { onClose: () => void }) {
   const canHover = useCanHoverRef()
   const effectivePaused = paused && !game.gameOver
 
+  const recordedRun = useRef(false)
+
+  useEffect(() => {
+    if (game.gameOver && !recordedRun.current && game.elapsed > 0) {
+      recordedRun.current = true
+      recordArcadeScore('memory', game.elapsed, 'Very Hard')
+    }
+  }, [game.elapsed, game.gameOver])
+
   const restart = () => {
+    recordedRun.current = false
     game.deal(DECK_POOL.length)
     setPaused(false)
   }

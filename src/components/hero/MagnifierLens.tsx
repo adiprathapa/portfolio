@@ -1,11 +1,12 @@
 import { createPortal } from 'react-dom'
+import { motion } from 'framer-motion'
 import type { RefObject } from 'react'
 import type { Greeting } from '../../data/greetings'
 import { renderSegments } from './useTypewriter'
 
-const LENS_SIZE = 140
+const LENS_SIZE = 136
 const LENS_RADIUS = LENS_SIZE / 2
-const MAGNIFY = 1.5
+const MAGNIFY = 1.45
 
 interface MagnifierLensProps {
   headingRef: RefObject<HTMLElement | null>
@@ -30,7 +31,11 @@ export function MagnifierLens({ headingRef, cursor, text, greeting }: MagnifierL
   const top = cursor.y - LENS_RADIUS
 
   return createPortal(
-    <div
+    <motion.div
+      initial={{ opacity: 0, scale: 0.85 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.85 }}
+      transition={{ duration: 0.14, ease: 'easeOut' }}
       style={{
         position: 'fixed',
         left,
@@ -38,9 +43,9 @@ export function MagnifierLens({ headingRef, cursor, text, greeting }: MagnifierL
         width: LENS_SIZE,
         height: LENS_SIZE,
         borderRadius: '50%',
-        border: '1px solid rgba(255, 255, 255, 0.4)',
-        boxShadow: '0 8px 32px rgba(0, 0, 0, 0.08), inset 0 0 30px rgba(255, 255, 255, 0.1)',
-        background: 'linear-gradient(135deg, #eef6fb 0%, #e0f2fe 50%, #f0f9ff 100%)',
+        border: '1.5px solid rgba(6, 113, 164, 0.22)',
+        boxShadow: '0 10px 30px rgba(6, 113, 164, 0.12), inset 0 1px 12px rgba(255, 255, 255, 0.75)',
+        background: 'radial-gradient(circle at 32% 28%, #f8fcff 0%, #e7f4fc 60%, #dbedf9 100%)',
         overflow: 'hidden',
         pointerEvents: 'none',
         zIndex: 50,
@@ -54,7 +59,7 @@ export function MagnifierLens({ headingRef, cursor, text, greeting }: MagnifierL
           top: headingRect.top - top,
           transform: `scale(${MAGNIFY})`,
           transformOrigin: `${cursor.x - headingRect.left}px ${cursor.y - headingRect.top}px`,
-          lineHeight: 1.2,
+          lineHeight: 1.3,
           fontSize: 'clamp(2rem, 5vw, 4.5rem)',
         }}
       >
@@ -63,7 +68,7 @@ export function MagnifierLens({ headingRef, cursor, text, greeting }: MagnifierL
           <span className="ml-0.5 text-primary/60">|</span>
         </span>
       </div>
-    </div>,
+    </motion.div>,
     document.body,
   )
 }

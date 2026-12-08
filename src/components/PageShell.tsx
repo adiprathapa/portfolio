@@ -5,7 +5,7 @@ import { Navbar } from './Navbar'
 import { Footer } from './Footer'
 
 /** Layout for pages other than the homepage: shared navbar and footer in cross-page mode. */
-export function PageShell({ children, page = 'projects' }: { children: ReactNode; page?: 'projects' | 'anime' | 'support' }) {
+export function PageShell({ children, page = 'projects' }: { children: ReactNode; page?: 'projects' | 'anime' | 'support' | 'arcade' }) {
   return (
     <MotionConfig reducedMotion="user">
       <Analytics />

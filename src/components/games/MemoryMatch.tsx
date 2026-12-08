@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { recordArcadeScore } from '../../lib/arcadeScores'
 import { AnimatePresence, motion } from 'framer-motion'
 import { CloseButton } from '../ui/close-button'
 import { PillButton } from '../ui/pill-button'
@@ -81,11 +82,21 @@ export function MemoryMatch({ onClose, onConveyorGame }: { onClose: () => void; 
   const game = useMemoryGame()
   const gridCardSize = useGridCardSize(modalRef, difficulty, game.cards.length, game.gameOver)
 
+  const recordedRun = useRef(false)
+
   const start = (diff: Difficulty) => {
+    recordedRun.current = false
     setDifficulty(diff)
     setConveyorPaused(false)
     game.deal(diff.pairs)
   }
+
+  useEffect(() => {
+    if (game.gameOver && !recordedRun.current && game.elapsed > 0) {
+      recordedRun.current = true
+      recordArcadeScore('memory', game.elapsed, difficulty?.label)
+    }
+  }, [difficulty?.label, game.elapsed, game.gameOver])
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }

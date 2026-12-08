@@ -11,7 +11,7 @@ interface MobileMenuProps {
   onClose: () => void
   links: { label: string; href: string }[]
   activeSection?: string | null
-  currentPage?: 'home' | 'projects' | 'anime' | 'support'
+  currentPage?: 'home' | 'projects' | 'anime' | 'support' | 'arcade'
   /** Set off the homepage: section links hand off to the homepage instead of scrolling. */
   onSectionLink?: (hash: string) => void
 }

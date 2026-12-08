@@ -64,16 +64,18 @@ function DuolingoIcon({ icon }: { icon: GreetingIcon }) {
 export function LanguageTooltip({ greeting, hoveredWordIndex }: { greeting: Greeting; hoveredWordIndex: number | null }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: -8 }}
+      initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-      transition={{ duration: 0.3, ease: 'easeOut' }}
-      className="absolute left-0 top-full -mt-10"
+      exit={{ opacity: 0, y: 8 }}
+      transition={{ duration: 0.22, ease: 'easeOut' }}
+      className="absolute bottom-full left-0 z-20 mb-2"
       style={{
-        background: 'rgba(255, 255, 255, 0.7)',
-        backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
+        background: 'rgba(255, 255, 255, 0.82)',
+        backdropFilter: 'blur(14px)',
+        WebkitBackdropFilter: 'blur(14px)',
         borderRadius: 12,
+        border: '1px solid rgba(6, 113, 164, 0.14)',
+        boxShadow: '0 8px 28px rgba(6, 113, 164, 0.08)',
       }}
     >
       <div className="whitespace-nowrap px-5 pb-4 pt-2.5">

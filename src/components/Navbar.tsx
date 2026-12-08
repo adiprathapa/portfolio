@@ -119,7 +119,7 @@ function usePastAboutOnMobile(enabled: boolean) {
   return past
 }
 
-export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime' | 'support' } = {}) {
+export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime' | 'support' | 'arcade' } = {}) {
   const isHome = page === 'home'
   // Off the homepage there is no hero to scroll past, so the bar reacts at once.
   const { scrolled, hidden } = useScrolled(50, { startAt: isHome ? 0.96 : 0 })

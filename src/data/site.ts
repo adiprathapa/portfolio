@@ -11,6 +11,7 @@ export const SITE = {
   privacy: '/privacy.html',
   allProjects: '/projects/',
   anime: '/anime',
+  arcade: '/arcade',
   support: '/support',
   buyMeACoffee: 'https://buymeacoffee.com/adiprathapa',
 } as const
@@ -42,6 +43,7 @@ export const footerExploreLinks: NavLink[] = sectionLinks.filter((link) => link.
 export const resourceLinks: NavLink[] = [
   { label: 'All projects', href: SITE.allProjects },
   { label: 'Anime', href: SITE.anime },
+  { label: 'Arcade', href: SITE.arcade },
   { label: 'Support', href: SITE.support },
   { label: 'Privacy', href: SITE.privacy },
 ]

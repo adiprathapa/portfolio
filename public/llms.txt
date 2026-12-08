@@ -11,6 +11,7 @@ This site is a React app: a homepage plus an all-projects page with a page for e
 <!-- PROJECTS -->
 - [Open Source](https://www.adiprathapa.space/#open-source): Kiwix/openZIM, Kubeflow, Jenkins, CockroachDB contributions
 - [Anime](https://www.adiprathapa.space/anime): favorite anime and what's currently being watched and read
+- [Arcade](https://www.adiprathapa.space/arcade): hidden portfolio mini-games and leaderboard
 - [Support](https://www.adiprathapa.space/support): buy me a coffee / matcha
 - [Calendar](https://www.adiprathapa.space/calendar.html): book a meeting
 - [Privacy](https://www.adiprathapa.space/privacy.html)
@@ -19,5 +20,6 @@ This site is a React app: a homepage plus an all-projects page with a page for e
 
 - GitHub: https://github.com/adiprathapa
 - LinkedIn: https://www.linkedin.com/in/adi-prathapa
+- Devpost: https://devpost.com/adiprathapa
 - Apature: https://github.com/apatureai
 - Buy Me a Coffee: https://buymeacoffee.com/adiprathapa

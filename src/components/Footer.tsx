@@ -103,7 +103,7 @@ function FooterClocks() {
   )
 }
 
-export function Footer({ page = 'home' }: { page?: 'home' | 'projects' | 'anime' | 'support' } = {}) {
+export function Footer({ page = 'home' }: { page?: 'home' | 'projects' | 'anime' | 'support' | 'arcade' } = {}) {
   const isHome = page === 'home'
 
   const handleSectionClick = (href: string) => (e: MouseEvent<HTMLAnchorElement>) => {

@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import { projectPages } from './scripts/vite-project-pages.ts'
 import { animePage } from './scripts/vite-anime-page.ts'
 import { supportPage } from './scripts/vite-support-page.ts'
+import { arcadePage } from './scripts/vite-arcade-page.ts'
 
 export default defineConfig({
   build: {
@@ -14,6 +15,7 @@ export default defineConfig({
         projects: fileURLToPath(new URL('./projects/index.html', import.meta.url)),
         anime: fileURLToPath(new URL('./anime/index.html', import.meta.url)),
         support: fileURLToPath(new URL('./support/index.html', import.meta.url)),
+        arcade: fileURLToPath(new URL('./arcade/index.html', import.meta.url)),
       },
     },
   },
@@ -22,6 +24,7 @@ export default defineConfig({
     projectPages(),
     animePage(),
     supportPage(),
+    arcadePage(),
   ],
   resolve: {
     alias: {

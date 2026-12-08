@@ -133,7 +133,7 @@ function validate(publicDir: string) {
 }
 
 function sitemap() {
-  const urls = ['/', '/projects/', ...projects.map((p) => projectPath(p.slug)), '/anime', '/support', '/calendar.html', '/privacy.html']
+  const urls = ['/', '/projects/', ...projects.map((p) => projectPath(p.slug)), '/anime', '/arcade', '/support', '/calendar.html', '/privacy.html']
   const body = urls
     .map((u) => `  <url>\n    <loc>${SITE_ORIGIN}${u}</loc>\n  </url>`)
     .join('\n')

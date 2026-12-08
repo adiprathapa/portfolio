@@ -188,7 +188,7 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
     scrollToSection(href)
   }
 
-  const barHidden = (hidden && !pinned) || (pastAboutMobile && !menuOpen)
+  const barHidden = !menuOpen && ((hidden && !pinned) || pastAboutMobile)
   const glassy = scrolled || menuOpen
 
   return (
@@ -202,11 +202,11 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
         <header
           className="w-full pt-[env(safe-area-inset-top)]"
           style={{
-            backgroundColor: glassy ? 'rgba(255,255,255,0.8)' : 'transparent',
+            backgroundColor: menuOpen ? 'rgba(255,255,255,0.96)' : glassy ? 'rgba(255,255,255,0.8)' : 'transparent',
             backdropFilter: glassy ? 'blur(16px)' : 'blur(0px)',
             WebkitBackdropFilter: glassy ? 'blur(16px)' : 'blur(0px)',
-            boxShadow: scrolled ? '0 1px 0 rgba(0, 0, 0, 0.06)' : 'none',
-            borderBottom: scrolled ? '1px solid rgba(0, 0, 0, 0.05)' : '1px solid transparent',
+            boxShadow: scrolled && !menuOpen ? '0 1px 0 rgba(0, 0, 0, 0.06)' : 'none',
+            borderBottom: menuOpen || scrolled ? '1px solid rgba(0, 0, 0, 0.06)' : '1px solid transparent',
             transition: BAR_TRANSITION,
           }}
         >
@@ -325,7 +325,7 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
             </div>
 
             <button
-              className="relative flex h-10 w-10 items-center justify-center lg:hidden"
+              className="relative -mr-2 flex h-10 w-10 items-center justify-center lg:hidden"
               onClick={() => setMenuOpen(!menuOpen)}
               aria-label={menuOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={menuOpen}
@@ -350,6 +350,8 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
         isOpen={menuOpen}
         onClose={() => setMenuOpen(false)}
         links={navLinks}
+        activeSection={activeSection}
+        currentPage={page}
         onSectionLink={isHome ? undefined : goToHomeSection}
       />
     </>

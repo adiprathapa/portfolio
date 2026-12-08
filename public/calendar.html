@@ -243,74 +243,83 @@
       .mobile-toggle.open span:nth-child(2) { opacity: 0; }
       .mobile-toggle.open span:nth-child(3) { transform: rotate(-45deg); }
 
-      /* Mobile menu backdrop */
+      /* Mobile menu full-height sheet */
       .mobile-backdrop {
-        position: fixed;
-        inset: 0;
-        z-index: 998;
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        background: linear-gradient(180deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.3) 50%, rgba(255,255,255,0.1) 100%);
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 0.25s ease;
+        display: none;
       }
 
-      .mobile-backdrop.open {
-        opacity: 1;
-        pointer-events: auto;
-      }
-
-      /* Mobile menu dropdown card */
       .mobile-menu {
         position: fixed;
-        left: 12px;
-        right: 12px;
-        top: 72px;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        top: calc(4rem + env(safe-area-inset-top));
         z-index: 999;
-        background: rgba(255,255,255,0.95);
-        backdrop-filter: blur(20px);
-        -webkit-backdrop-filter: blur(20px);
-        box-shadow: 0 8px 32px rgba(0,0,0,0.1), 0 2px 8px rgba(0,0,0,0.06);
-        border: 1px solid rgba(0,0,0,0.06);
-        border-radius: 12px;
-        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        background: rgba(255,255,255,0.96);
+        backdrop-filter: blur(24px);
+        -webkit-backdrop-filter: blur(24px);
         opacity: 0;
-        transform: translateY(-10px) scale(0.98);
+        transform: translateY(-8px);
         pointer-events: none;
-        transition: opacity 0.2s cubic-bezier(0.4,0,0.2,1), transform 0.2s cubic-bezier(0.4,0,0.2,1);
+        transition: opacity 0.2s cubic-bezier(0.22,1,0.36,1), transform 0.2s cubic-bezier(0.22,1,0.36,1);
       }
 
       .mobile-menu.open {
         opacity: 1;
-        transform: translateY(0) scale(1);
+        transform: translateY(0);
         pointer-events: auto;
       }
 
       .mobile-menu nav {
         display: flex;
         flex-direction: column;
-        padding: 12px 24px;
+        padding: 8px 24px 0;
       }
 
       .mobile-menu nav a.mobile-link {
-        display: block;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 52px;
         text-decoration: none;
         font-family: 'Poppins', sans-serif;
-        font-size: 1rem;
+        font-size: 1.0625rem;
         font-weight: 500;
         color: var(--heading);
-        padding: 10px 0;
-        border-bottom: 1px solid rgba(0,0,0,0.05);
+        border-bottom: 1px solid rgba(0,0,0,0.06);
         transition: color 0.2s;
+      }
+
+      .mobile-menu nav a.mobile-link:last-child {
+        border-bottom: none;
+      }
+
+      .mobile-menu nav a.mobile-link::after {
+        content: '›';
+        font-size: 1.25rem;
+        line-height: 1;
+        color: rgba(17,24,39,0.3);
       }
 
       .mobile-menu nav a.mobile-link:hover {
         color: var(--primary);
       }
 
+      .mobile-menu .mobile-cta-wrap {
+        border-top: 1px solid rgba(0,0,0,0.06);
+        padding: 20px 24px max(28px, env(safe-area-inset-bottom));
+      }
+
       .mobile-menu .mobile-cta {
-        display: block;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 48px;
         text-align: center;
         text-decoration: none;
         font-family: 'Poppins', sans-serif;
@@ -320,8 +329,7 @@
         background-color: var(--primary);
         border: 2px solid transparent;
         border-radius: 0.75rem;
-        padding: 10px 24px;
-        margin: 8px 0;
+        padding: 0 24px;
         cursor: pointer;
         box-shadow: 0 2px 8px rgba(6,113,164,0.12);
         transition: background-color 0.3s;
@@ -466,7 +474,7 @@
 
     <!-- Mobile menu -->
     <div class="mobile-backdrop" id="mobile-backdrop"></div>
-    <div class="mobile-menu" id="mobile-menu">
+    <div class="mobile-menu" id="mobile-menu" role="dialog" aria-modal="true" aria-label="Mobile navigation">
       <nav>
         <a class="mobile-link" href="/#about">About</a>
         <a class="mobile-link" href="/#projects">Projects</a>
@@ -474,9 +482,11 @@
         <a class="mobile-link" href="/#education">Education</a>
         <a class="mobile-link" href="/#open-source">Open Source</a>
         <a class="mobile-link" href="/#contact">Contact</a>
-        <a class="mobile-link" href="/support" style="border-bottom: none;">Support</a>
-        <a class="mobile-cta" href="/calendar.html" data-warm-page="calendar">Let's talk</a>
+        <a class="mobile-link" href="/support">Support</a>
       </nav>
+      <div class="mobile-cta-wrap">
+        <a class="mobile-cta" href="/calendar.html" data-warm-page="calendar">Let's talk</a>
+      </div>
     </div>
 
     <!-- Main content -->
@@ -562,21 +572,51 @@
         window.addEventListener('resize', onScroll, { passive: true });
       })();
 
-      // Mobile menu toggle
+      // Mobile menu toggle + iOS-safe body scroll lock
       const mobileToggle = document.getElementById('mobile-toggle');
       const mobileBackdrop = document.getElementById('mobile-backdrop');
       const mobileMenu = document.getElementById('mobile-menu');
+      let lockedScrollY = 0;
+
+      function setBodyScrollLock(locked) {
+        const html = document.documentElement;
+        const body = document.body;
+        if (locked) {
+          lockedScrollY = window.scrollY;
+          html.style.overflow = 'hidden';
+          body.style.overflow = 'hidden';
+          body.style.position = 'fixed';
+          body.style.top = '-' + lockedScrollY + 'px';
+          body.style.left = '0';
+          body.style.right = '0';
+          body.style.width = '100%';
+        } else {
+          html.style.overflow = '';
+          body.style.overflow = '';
+          body.style.position = '';
+          body.style.top = '';
+          body.style.left = '';
+          body.style.right = '';
+          body.style.width = '';
+          window.scrollTo(0, lockedScrollY);
+        }
+      }
 
       function toggleMobileMenu() {
-        const isOpen = mobileToggle.classList.contains('open');
-        mobileToggle.classList.toggle('open');
-        mobileBackdrop.classList.toggle('open');
-        mobileMenu.classList.toggle('open');
-        mobileToggle.setAttribute('aria-label', isOpen ? 'Open menu' : 'Close menu');
+        const nextOpen = !mobileToggle.classList.contains('open');
+        mobileToggle.classList.toggle('open', nextOpen);
+        mobileBackdrop.classList.toggle('open', nextOpen);
+        mobileMenu.classList.toggle('open', nextOpen);
+        mobileToggle.setAttribute('aria-label', nextOpen ? 'Close menu' : 'Open menu');
+        mobileToggle.setAttribute('aria-expanded', String(nextOpen));
+        setBodyScrollLock(nextOpen);
       }
 
       mobileToggle.addEventListener('click', toggleMobileMenu);
       mobileBackdrop.addEventListener('click', toggleMobileMenu);
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && mobileToggle.classList.contains('open')) toggleMobileMenu();
+      });
       mobileMenu.querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
         if (mobileToggle.classList.contains('open')) toggleMobileMenu();
       }));

@@ -1,102 +1,158 @@
 import { useEffect } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Button } from './ui/button'
+import { ArrowIcon } from './ui/icons'
 import { scrollToSection } from '../lib/scrollToSection'
 import { warmCalendarPage } from '../lib/prefetch'
+import { SITE } from '../data/site'
 
 interface MobileMenuProps {
   isOpen: boolean
   onClose: () => void
   links: { label: string; href: string }[]
+  activeSection?: string | null
+  currentPage?: 'home' | 'projects' | 'anime' | 'support'
   /** Set off the homepage: section links hand off to the homepage instead of scrolling. */
   onSectionLink?: (hash: string) => void
 }
 
-export function MobileMenu({ isOpen, onClose, links, onSectionLink }: MobileMenuProps) {
+export function MobileMenu({
+  isOpen,
+  onClose,
+  links,
+  activeSection,
+  currentPage,
+  onSectionLink,
+}: MobileMenuProps) {
   useEffect(() => {
     if (!isOpen) return
+
+    const scrollY = window.scrollY
+    const html = document.documentElement
+    const body = document.body
+    const prev = {
+      htmlOverflow: html.style.overflow,
+      bodyOverflow: body.style.overflow,
+      bodyPosition: body.style.position,
+      bodyTop: body.style.top,
+      bodyLeft: body.style.left,
+      bodyRight: body.style.right,
+      bodyWidth: body.style.width,
+    }
+
+    html.style.overflow = 'hidden'
+    body.style.overflow = 'hidden'
+    body.style.position = 'fixed'
+    body.style.top = `-${scrollY}px`
+    body.style.left = '0'
+    body.style.right = '0'
+    body.style.width = '100%'
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      html.style.overflow = prev.htmlOverflow
+      body.style.overflow = prev.bodyOverflow
+      body.style.position = prev.bodyPosition
+      body.style.top = prev.bodyTop
+      body.style.left = prev.bodyLeft
+      body.style.right = prev.bodyRight
+      body.style.width = prev.bodyWidth
+      window.scrollTo(0, scrollY)
+    }
   }, [isOpen, onClose])
 
   return (
     <AnimatePresence>
       {isOpen && (
-        <>
-          {/* Blurred backdrop */}
-          <motion.div
-            className="fixed inset-0 z-[998]"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
-            onClick={onClose}
-            style={{
-              backdropFilter: 'blur(12px)',
-              WebkitBackdropFilter: 'blur(12px)',
-              background: 'linear-gradient(180deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.3) 50%, rgba(255,255,255,0.1) 100%)',
-            }}
-          />
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile navigation"
+          className="fixed inset-x-0 bottom-0 z-[999] flex flex-col justify-between overflow-y-auto overscroll-contain lg:hidden"
+          style={{
+            top: 'calc(4rem + env(safe-area-inset-top))',
+            background: 'rgba(255,255,255,0.96)',
+            backdropFilter: 'blur(24px)',
+            WebkitBackdropFilter: 'blur(24px)',
+          }}
+          initial={{ opacity: 0, y: -8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <nav className="flex flex-col divide-y divide-black/[0.06] px-6 pt-2">
+            {links.map((link) => {
+              const isHash = link.href.startsWith('#')
+              const isActive = isHash
+                ? activeSection === link.href.slice(1)
+                : link.href === SITE.support && currentPage === 'support'
 
-          {/* Menu container */}
-          <motion.div
-            className="fixed left-3 right-3 z-[999] rounded-xl overflow-hidden"
-            style={{
-              top: 72,
-              background: 'rgba(255,255,255,0.95)',
-              backdropFilter: 'blur(20px)',
-              WebkitBackdropFilter: 'blur(20px)',
-              boxShadow: '0 8px 32px rgba(0,0,0,0.1), 0 2px 8px rgba(0,0,0,0.06)',
-              border: '1px solid rgba(0,0,0,0.06)',
-            }}
-            initial={{ opacity: 0, y: -10, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.98 }}
-            transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
-          >
-            <nav className="flex flex-col py-3 px-6">
-              {links.map((link) => (
+              return (
                 <a
                   key={link.href}
-                  href={onSectionLink && link.href.startsWith('#') ? `/${link.href}` : link.href}
+                  href={onSectionLink && isHash ? `/${link.href}` : link.href}
                   onClick={(e) => {
-                    if (link.href.startsWith('#')) {
+                    if (isHash) {
                       e.preventDefault()
                       onClose()
                       if (onSectionLink) {
                         onSectionLink(link.href)
                         return
                       }
-                      setTimeout(() => scrollToSection(link.href), 100)
+                      // Wait a tick for body scroll lock to restore before smooth-scrolling.
+                      setTimeout(() => scrollToSection(link.href), 60)
                       return
                     }
                     onClose()
                   }}
-                  className="text-base font-medium hover:text-primary transition-colors py-2.5"
-                  style={{
-                    color: 'var(--color-heading, #111827)',
-                    borderBottom: '1px solid rgba(0,0,0,0.05)',
-                  }}
+                  className={`flex h-[52px] items-center justify-between text-[17px] transition-colors ${
+                    isActive
+                      ? 'font-semibold text-primary'
+                      : 'font-medium text-heading hover:text-primary'
+                  }`}
                 >
-                  {link.label}
+                  <span>{link.label}</span>
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className={isActive ? 'text-primary/70' : 'text-heading/30'}
+                  >
+                    <path d="m9 18 6-6-6-6" />
+                  </svg>
                 </a>
-              ))}
-              <div
-                className="pt-2 pb-2"
-                onMouseEnter={warmCalendarPage}
-                onFocus={warmCalendarPage}
-                onTouchStart={warmCalendarPage}
-              >
-                <Button variant="primary" href="/calendar.html" onClick={onClose} className="w-full text-base!">
-                  Let's talk
-                </Button>
-              </div>
-            </nav>
-          </motion.div>
-        </>
+              )
+            })}
+          </nav>
+
+          <div
+            className="border-t border-black/[0.06] px-6 pt-5 pb-[max(1.75rem,env(safe-area-inset-bottom))]"
+            onMouseEnter={warmCalendarPage}
+            onFocus={warmCalendarPage}
+            onTouchStart={warmCalendarPage}
+          >
+            <Button
+              variant="primary"
+              href={SITE.calendar}
+              onClick={onClose}
+              className="flex h-12 w-full items-center justify-center gap-1.5 rounded-xl text-[16px]!"
+            >
+              <span>Let's talk</span>
+              <ArrowIcon hovered={false} />
+            </Button>
+          </div>
+        </motion.div>
       )}
     </AnimatePresence>
   )

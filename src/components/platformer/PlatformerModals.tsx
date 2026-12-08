@@ -22,12 +22,14 @@ function Key({ children }: { children: ReactNode }) {
 const MOBILE_CONTROLS: [ReactNode, string][] = [
   [<><Key>◀</Key><Key>▶</Key></>, 'tap arrows to move'],
   [<Key>▲</Key>, 'jump & double-jump'],
+  [<Key>▼</Key>, 'drop through words'],
   [<Key>Exit</Key>, 'top-right button'],
 ]
 
 const DESKTOP_CONTROLS: [ReactNode, string][] = [
   [<><Key>←</Key><Key>→</Key></>, 'move'],
   [<><Key>Space</Key><span className="text-[11px] opacity-60">/</span><Key>↑</Key></>, 'jump & double-jump'],
+  [<><Key>↓</Key><span className="text-[11px] opacity-60">/</span><Key>S</Key></>, 'drop through words'],
   [<Key>R</Key>, 'restart'],
   [<Key>Esc</Key>, 'exit'],
 ]

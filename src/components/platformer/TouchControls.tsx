@@ -41,10 +41,11 @@ interface TouchControlsProps {
   onLeft: (down: boolean) => void
   onRight: (down: boolean) => void
   onJump: (down: boolean) => void
+  onDrop: () => void
 }
 
 /** On-screen d-pad, shown during play on small viewports. */
-export function TouchControls({ onLeft, onRight, onJump }: TouchControlsProps) {
+export function TouchControls({ onLeft, onRight, onJump, onDrop }: TouchControlsProps) {
   return (
     <div
       data-game-ui
@@ -63,7 +64,13 @@ export function TouchControls({ onLeft, onRight, onJump }: TouchControlsProps) {
           </svg>
         </PadButton>
       </div>
-      <div className="pointer-events-auto">
+      <div className="pointer-events-auto flex gap-3">
+        <PadButton label="Drop through platform" onPress={onDrop} onRelease={() => {}}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 5v14" />
+            <path d="M5 12l7 7 7-7" />
+          </svg>
+        </PadButton>
         <PadButton label="Jump" primary onPress={() => onJump(true)} onRelease={() => onJump(false)}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12 19V5" />

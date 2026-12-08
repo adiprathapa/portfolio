@@ -119,6 +119,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
   const lastGroundedAt = useRef(0)
   const airJumpsLeft = useRef(1)
   const jumpBufferedUntil = useRef(0)
+  const dropThroughUntil = useRef(0)
   const jumpHeld = useRef(false)
   const squash = useRef(0) // +1 stretch on jump, -1 squash on landing
   const lastFrame = useRef<number | null>(null)
@@ -306,6 +307,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     lastGroundedAt.current = 0
     airJumpsLeft.current = 1
     jumpBufferedUntil.current = 0
+    dropThroughUntil.current = 0
     jumpHeld.current = false
     squash.current = 0
     teleporting.current = false
@@ -367,6 +369,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       ArrowRight: 'right', d: 'right', D: 'right',
     }
     const JUMP_KEYS = [' ', 'ArrowUp', 'w', 'W']
+    const DROP_KEYS = ['ArrowDown', 's', 'S']
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { onExit(); return }
@@ -382,6 +385,12 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
         e.preventDefault()
         if (move === 'left') { moveLeft.current = true; facing.current = -1 }
         else { moveRight.current = true; facing.current = 1 }
+        return
+      }
+      if (DROP_KEYS.includes(e.key)) {
+        e.preventDefault()
+        dropThroughUntil.current = performance.now() + 210
+        if (vy.current < 120) vy.current = 120
         return
       }
       if (JUMP_KEYS.includes(e.key)) {
@@ -605,9 +614,9 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       vy.current += GRAVITY * dt
       let nextY = y.current + vy.current * dt
 
-      const footHalf = CAPOO_W * 0.35
+      const footHalf = CAPOO_W * 0.22
       let landed = false
-      if (vy.current >= 0) {
+      if (vy.current >= 0 && t > dropThroughUntil.current) {
         for (const word of words) {
           if (x.current + footHalf < word.left || x.current - footHalf > word.right) continue
           if (prevY + CAPOO_H > word.top + LAND_TOLERANCE || nextY + CAPOO_H < word.top - 2) continue
@@ -777,6 +786,10 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
           onJump={(down) => {
             if (down) jumpBufferedUntil.current = performance.now() + JUMP_BUFFER_MS
             jumpHeld.current = down
+          }}
+          onDrop={() => {
+            dropThroughUntil.current = performance.now() + 210
+            if (vy.current < 120) vy.current = 120
           }}
         />
       )}

@@ -137,6 +137,16 @@ export function sectionScrollTop(href: string) {
     }
   }
 
+  if (href === '#github') {
+    const target =
+      document.getElementById('github') ??
+      document.querySelector('.projects-intro-heatmap-placeholder') ??
+      document.getElementById('projects-intro')
+    if (target) {
+      return documentTop(target) - offset
+    }
+  }
+
   if (href.startsWith('#')) {
     const el = document.querySelector(href)
     if (el) {

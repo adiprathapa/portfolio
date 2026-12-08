@@ -73,15 +73,31 @@
       p, li { color: var(--muted); line-height: 1.7; font-size: 0.97rem; }
       ul { padding-left: 1.25rem; margin: 0.5rem 0; }
       a { color: var(--cta); }
+      a:focus-visible, button:focus-visible { outline: 2px solid var(--cta); outline-offset: 3px; border-radius: 4px; }
+      .skip-link {
+        position: absolute;
+        left: -9999px;
+        top: 0;
+        background: var(--cta);
+        color: #ffffff;
+        padding: 0.5rem 0.9rem;
+        border-radius: 0.5rem;
+        font-size: 0.875rem;
+        font-weight: 500;
+        text-decoration: none;
+        z-index: 100;
+      }
+      .skip-link:focus { left: 1rem; top: 1rem; }
       .home-link { display: inline-block; margin-bottom: 2rem; font-size: 0.9rem; text-decoration: none; }
     </style>
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <div class="wrap-outer">
       <a class="home-link" href="/">&larr; Back to home</a>
-      <main class="wrap">
+      <main id="main-content" class="wrap">
         <h1>Privacy</h1>
-      <p class="updated">Last updated August 24, 2026</p>
+      <p class="updated">Last updated December 8, 2026</p>
 
       <p>
         This is my personal portfolio site. I keep data collection light, but a few services
@@ -111,6 +127,18 @@
         The <a href="/calendar.html">calendar page</a> embeds
         <a href="https://cal.com" target="_blank" rel="noopener noreferrer">Cal.com</a>. Anything you enter
         while booking (name, email, notes) is handled by Cal.com under its own privacy policy and lands in my calendar.
+      </p>
+
+      <h2>Arcade leaderboard (Vercel &amp; Upstash Redis)</h2>
+      <p>
+        If you play any of the mini-games on the site, your personal best scores and chosen 3-letter
+        player tag are saved in your browser&rsquo;s <code>localStorage</code> and submitted to the
+        <a href="/arcade">Arcade leaderboard</a>, which is stored in an
+        <a href="https://upstash.com" target="_blank" rel="noopener noreferrer">Upstash Redis</a>
+        database connected to Vercel. Only your chosen 3-letter tag, game score, optional difficulty label,
+        and calendar date are stored &mdash; no email, name, account, or tracking cookie is attached.
+        Only your best score per game is kept, and you can clear your local scores anytime through your
+        browser&rsquo;s site storage settings.
       </p>
 
       <h2>Hosting (Vercel)</h2>

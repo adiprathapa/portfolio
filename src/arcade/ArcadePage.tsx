@@ -21,9 +21,9 @@ const EASE = [0.22, 1, 0.36, 1] as const
 const REFLEX_ROUNDS = 5
 
 const PODIUM_SLOTS = [
-  { rank: 2, index: 1, height: 'h-28', accent: '#64748B', bg: 'rgba(228, 239, 245, 0.55)' },
-  { rank: 1, index: 0, height: 'h-36', accent: '#C98A1A', bg: 'rgba(255, 255, 255, 0.95)' },
-  { rank: 3, index: 2, height: 'h-24', accent: '#A46237', bg: 'rgba(228, 239, 245, 0.45)' },
+  { rank: 2, index: 1, height: 'h-28', accent: '#475569', bg: 'rgba(228, 239, 245, 0.55)' },
+  { rank: 1, index: 0, height: 'h-36', accent: '#9A6700', bg: 'rgba(255, 255, 255, 0.95)' },
+  { rank: 3, index: 2, height: 'h-24', accent: '#8A4C24', bg: 'rgba(228, 239, 245, 0.45)' },
 ] as const
 
 type ReflexPhase = 'idle' | 'waiting' | 'lit' | 'early' | 'done'
@@ -279,11 +279,12 @@ export function ArcadePage() {
                 <button
                   key={game.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => {
                     if (game.id !== 'reflex') stopReflex()
                     setSelectedGame(game.id)
                   }}
-                  className="flex w-full cursor-pointer items-center gap-4 px-3 py-4 text-left transition-colors"
+                  className="flex w-full cursor-pointer items-center gap-4 px-3 py-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0671A4]"
                   style={{
                     borderBottom: `1px solid ${PRIMARY.a15}`,
                     background: active ? 'rgba(255, 255, 255, 0.52)' : 'transparent',
@@ -327,7 +328,7 @@ export function ArcadePage() {
               <h2 className="gradient-text font-normal" style={{ fontSize: TEXT.h2, lineHeight: 1.15 }}>
                 {activeConfig.title}
               </h2>
-              <div className="mt-1.5 flex items-center gap-1.5 text-xs" style={{ color: COLOR.muted }}>
+              <div className="mt-1.5 flex items-center gap-1.5 text-xs" style={{ color: COLOR.body }}>
                 <span>Playing as</span>
                 {editingTag ? (
                   <form
@@ -341,10 +342,11 @@ export function ArcadePage() {
                       autoFocus
                       type="text"
                       maxLength={3}
+                      aria-label="3-letter player tag"
                       value={initialsInput}
                       onChange={(e) => setInitialsInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                       onBlur={commitInitials}
-                      className="w-12 border-b bg-transparent text-center font-mono text-xs font-semibold uppercase tracking-widest focus:outline-none"
+                      className="w-12 border-b bg-transparent text-center font-mono text-xs font-semibold uppercase tracking-widest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0671A4]"
                       style={{ color: COLOR.primary, borderColor: COLOR.primary }}
                     />
                   </form>
@@ -352,7 +354,8 @@ export function ArcadePage() {
                   <button
                     type="button"
                     onClick={() => setEditingTag(true)}
-                    className="cursor-pointer border-b border-dashed font-mono font-semibold tracking-widest transition-opacity hover:opacity-75"
+                    aria-label={`Edit 3-letter player tag, currently ${localState.initials}`}
+                    className="cursor-pointer border-b border-dashed font-mono font-semibold tracking-widest transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0671A4]"
                     style={{ color: COLOR.heading, borderColor: PRIMARY.a30 }}
                     title="Click to edit your 3-letter tag"
                   >
@@ -366,7 +369,7 @@ export function ArcadePage() {
               <button
                 type="button"
                 onClick={reflexPhase === 'waiting' || reflexPhase === 'lit' || reflexPhase === 'early' ? stopReflex : startReflex}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0671A4]"
                 style={{ backgroundColor: COLOR.primary }}
               >
                 <span>
@@ -387,7 +390,7 @@ export function ArcadePage() {
                     goToHomeSection(activeConfig.playHref.slice(hashIndex))
                   }
                 }}
-                className="group inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
+                className="group inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0671A4]"
                 style={{ backgroundColor: COLOR.primary }}
               >
                 <span>Play</span>
@@ -399,12 +402,15 @@ export function ArcadePage() {
           {/* Live status strip while playing Podium Reflex */}
           {reflexActive && (
             <div
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
               className="mt-5 flex items-center justify-between rounded-xl px-4 py-2.5 text-xs"
               style={{ background: PRIMARY.a08, color: COLOR.primary }}
             >
               <span className="font-medium">
                 {reflexPhase === 'waiting' && `Round ${reflexTimes.length + 1} / ${REFLEX_ROUNDS} — wait for a pedestal to light up`}
-                {reflexPhase === 'lit' && `Hit #${litRank} now!`}
+                {reflexPhase === 'lit' && `Hit #${litRank} now! (or press ${litRank})`}
                 {reflexPhase === 'early' && 'Too early — wait for the flash'}
                 {reflexPhase === 'done' && reflexAverage !== null && `Finished! Average reaction: ${reflexAverage} ms`}
               </span>
@@ -423,6 +429,13 @@ export function ArcadePage() {
               const entry = boardEntries[slot.index]
               const isLit = reflexActive && reflexPhase === 'lit' && litRank === slot.rank
               const interactive = selectedGame === 'reflex'
+              const pedestalLabel = interactive
+                ? isLit
+                  ? `Pedestal ${slot.rank} is lit — activate or press ${slot.rank} now`
+                  : `Pedestal ${slot.rank} — press ${slot.rank} when lit`
+                : entry
+                  ? `Rank ${slot.rank}: ${entry.initials}, ${activeConfig.formatScore(entry.score, entry.meta)}`
+                  : `Rank ${slot.rank}: no score yet`
               return (
                 <div key={slot.rank} className="flex flex-col items-center">
                   {entry && !reflexActive ? (
@@ -435,18 +448,20 @@ export function ArcadePage() {
                       </span>
                     </div>
                   ) : (
-                    <span className="mb-2.5 font-mono text-xs" style={{ color: isLit ? COLOR.primary : COLOR.muted }}>
+                    <span className="mb-2.5 font-mono text-xs" style={{ color: isLit ? COLOR.primary : COLOR.body }}>
                       {isLit ? 'TAP!' : '—'}
                     </span>
                   )}
 
                   <motion.button
                     type="button"
+                    disabled={!interactive}
+                    aria-label={pedestalLabel}
                     onClick={() => handlePedestalHit(slot.rank)}
-                    whileTap={interactive ? { scale: 0.96 } : undefined}
-                    animate={isLit ? { y: -4 } : { y: 0 }}
+                    whileTap={interactive && !reduceMotion ? { scale: 0.96 } : undefined}
+                    animate={isLit && !reduceMotion ? { y: -4 } : { y: 0 }}
                     transition={{ duration: 0.12 }}
-                    className={`${slot.height} flex w-full flex-col items-center justify-between rounded-t-2xl px-3 py-3 transition-colors ${
+                    className={`${slot.height} flex w-full flex-col items-center justify-between rounded-t-2xl px-3 py-3 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0671A4] ${
                       interactive ? 'cursor-pointer' : 'cursor-default'
                     }`}
                     style={{
@@ -459,12 +474,12 @@ export function ArcadePage() {
                   >
                     <span
                       className="font-mono text-sm font-semibold"
-                      style={{ color: isLit ? COLOR.white : entry ? slot.accent : COLOR.muted }}
+                      style={{ color: isLit ? COLOR.white : entry ? slot.accent : COLOR.body }}
                     >
                       #{slot.rank}
                     </span>
                     {!reflexActive && entry && (
-                      <span className="text-[11px]" style={{ color: COLOR.muted }}>
+                      <span className="text-[11px]" style={{ color: COLOR.body }}>
                         {entry.date}
                       </span>
                     )}
@@ -494,7 +509,7 @@ export function ArcadePage() {
                     />
                     <div className="relative flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3">
-                        <span className="w-5 font-mono text-xs" style={{ color: COLOR.muted }}>
+                        <span className="w-5 font-mono text-xs" style={{ color: COLOR.body }}>
                           {rank}
                         </span>
                         <span className="font-mono text-xs font-medium tracking-wider" style={{ color: COLOR.heading }}>
@@ -505,7 +520,7 @@ export function ArcadePage() {
                         <span className="font-mono text-xs tabular-nums" style={{ color: COLOR.primary }}>
                           {activeConfig.formatScore(entry.score, entry.meta)}
                         </span>
-                        <span className="w-12 text-right text-[11px]" style={{ color: COLOR.muted }}>
+                        <span className="w-12 text-right text-[11px]" style={{ color: COLOR.body }}>
                           {entry.date}
                         </span>
                       </div>

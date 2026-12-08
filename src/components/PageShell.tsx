@@ -9,8 +9,14 @@ export function PageShell({ children, page = 'projects' }: { children: ReactNode
   return (
     <MotionConfig reducedMotion="user">
       <Analytics />
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-[#0671A4] focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white focus:outline-2 focus:outline-offset-2 focus:outline-white"
+      >
+        Skip to main content
+      </a>
       <Navbar page={page} />
-      <main className="min-h-screen pt-24 pb-28 lg:pt-28" style={{ background: '#E4EFF5' }}>
+      <main id="main-content" className="min-h-screen pt-24 pb-28 lg:pt-28" style={{ background: '#E4EFF5' }}>
         {children}
       </main>
       <Footer page={page} />

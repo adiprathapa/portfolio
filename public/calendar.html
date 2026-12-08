@@ -192,6 +192,52 @@
         filter: brightness(0.75);
       }
 
+      .nav-support {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        border-radius: 0.75rem;
+        color: rgba(17, 24, 39, 0.8);
+        text-decoration: none;
+        transition: background-color 0.2s, color 0.2s;
+      }
+
+      .nav-support:hover,
+      .nav-support:focus-visible {
+        background-color: rgba(6, 113, 164, 0.1);
+        color: var(--primary);
+      }
+
+      .nav-support-tip {
+        pointer-events: none;
+        position: absolute;
+        left: 50%;
+        top: 100%;
+        margin-top: 0.5rem;
+        transform: translate(-50%, 4px);
+        white-space: nowrap;
+        padding: 0.25rem 0.625rem;
+        border-radius: 0.5rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: var(--primary);
+        background: rgba(255, 255, 255, 0.92);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(6, 113, 164, 0.18);
+        opacity: 0;
+        transition: opacity 0.2s, transform 0.2s;
+      }
+
+      .nav-support:hover .nav-support-tip,
+      .nav-support:focus-visible .nav-support-tip {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+
       /* Mobile nav — hamburger / X toggle */
       .mobile-toggle {
         display: none;
@@ -420,10 +466,19 @@
           <a class="nav-link" href="/#education">Education</a>
           <a class="nav-link" href="/#open-source">Open Source</a>
           <a class="nav-link" href="/#contact">Contact</a>
-          <a class="nav-link" href="/support">Support</a>
         </nav>
 
-        <div class="nav-right" style="display: flex; align-items: center; gap: 0.85rem;">
+        <div class="nav-right" style="display: flex; align-items: center; gap: 0.75rem;">
+          <a class="nav-support" href="/support" aria-label="Support">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
+              <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
+              <line x1="6" y1="2" x2="6" y2="4" />
+              <line x1="10" y1="2" x2="10" y2="4" />
+              <line x1="14" y1="2" x2="14" y2="4" />
+            </svg>
+            <span class="nav-support-tip" role="tooltip">Support</span>
+          </a>
           <a class="nav-cta active" href="/calendar.html" data-warm-page="calendar">
             <span>Let's talk</span>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">

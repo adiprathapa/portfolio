@@ -7,7 +7,7 @@ import { MobileMenu } from './MobileMenu'
 import { posthog } from '../lib/analytics'
 import { scrollToSection, sectionScrollTop } from '../lib/scrollToSection'
 import { warmCalendarPage } from '../lib/prefetch'
-import { navLinks, SITE } from '../data/site'
+import { navLinks, sectionLinks, SITE } from '../data/site'
 import { COLOR, DESKTOP_BP, SHADOW } from '../lib/theme'
 import {
   announceHomeSectionNavigation,
@@ -198,18 +198,15 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
             </a>
 
             {/* Tighter spacing from 1024–1280 so links, CTA and avatar fit one line. */}
-            <nav className="hidden items-center gap-1 lg:flex xl:gap-5">
-              {navLinks.map((link) => {
-                const isHash = link.href.startsWith('#')
-                const isActive = isHash
-                  ? activeSection === link.href.slice(1)
-                  : page === 'support' && link.href === SITE.support
+            <nav className="hidden items-center gap-1 lg:flex xl:gap-6">
+              {sectionLinks.map((link) => {
+                const isActive = activeSection === link.href.slice(1)
                 return (
                   <a
                     key={link.href}
-                    href={isHash ? (isHome ? link.href : `/${link.href}`) : link.href}
+                    href={isHome ? link.href : `/${link.href}`}
                     onClick={(e) => handleNavClick(e, link.href)}
-                    className={`relative whitespace-nowrap rounded-xl px-2.5 py-1.5 text-[15px] font-medium transition-all duration-300 xl:px-3.5 xl:text-base ${
+                    className={`relative whitespace-nowrap rounded-xl px-2.5 py-1.5 text-[15px] font-medium transition-all duration-300 xl:px-4 xl:text-base ${
                       isActive ? 'bg-primary/10 text-primary' : 'text-heading hover:text-primary/70'
                     }`}
                   >
@@ -219,7 +216,48 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
               })}
             </nav>
 
-            <div className="hidden items-center lg:flex" style={{ gap: '0.85rem' }}>
+            <div className="hidden items-center lg:flex" style={{ gap: '0.75rem' }}>
+              <a
+                href={SITE.support}
+                aria-label="Support"
+                onClick={() => posthog?.capture('nav_link_clicked', { section: 'support', from_page: page })}
+                className={`group relative inline-flex h-10 w-10 items-center justify-center rounded-xl transition-colors duration-200 ${
+                  page === 'support'
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-heading/80 hover:bg-primary/10 hover:text-primary'
+                }`}
+              >
+                <svg
+                  width="19"
+                  height="19"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
+                  <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
+                  <line x1="6" y1="2" x2="6" y2="4" />
+                  <line x1="10" y1="2" x2="10" y2="4" />
+                  <line x1="14" y1="2" x2="14" y2="4" />
+                </svg>
+                <span
+                  role="tooltip"
+                  className="pointer-events-none absolute left-1/2 top-full mt-2 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium opacity-0 transition-all duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
+                  style={{
+                    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+                    backdropFilter: 'blur(12px)',
+                    WebkitBackdropFilter: 'blur(12px)',
+                    color: COLOR.primary,
+                    border: '1px solid rgba(6, 113, 164, 0.18)',
+                  }}
+                >
+                  Support
+                </span>
+              </a>
               <RippleButton
                 className="px-4 py-1.5 text-base!"
                 rippleColor={COLOR.accent}

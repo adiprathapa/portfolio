@@ -1,9 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowIcon } from '../components/ui/icons'
-import { DECK_POOL } from '../components/games/deck'
-import { photoCards } from '../data/aboutCards'
-import { stickersByRound } from '../data/stickers'
 import {
   ARCADE_GAMES,
   GAME_BY_ID,
@@ -19,15 +16,12 @@ import {
 import { COLOR, PRIMARY, TEXT } from '../lib/theme'
 
 const EASE = [0.22, 1, 0.36, 1] as const
-const RANK_COLORS = ['#C98A1A', '#64748B', '#A46237']
 
-const SNAKE_CELLS = [
-  0, 1, 0, 2, 0, 1,
-  0, 3, 4, 4, 2, 0,
-  1, 0, 0, 4, 4, 3,
-  0, 2, 0, 0, 1, 0,
-]
-const SNAKE_PALETTE = ['#DCE8E0', '#9BE9A8', '#40C463', '#30A14E', '#216E39']
+const PODIUM_SLOTS = [
+  { rank: 2, index: 1, height: 'h-24', accent: '#64748B', bg: 'rgba(255, 255, 255, 0.55)' },
+  { rank: 1, index: 0, height: 'h-32', accent: '#C98A1A', bg: 'rgba(255, 255, 255, 0.85)' },
+  { rank: 3, index: 2, height: 'h-20', accent: '#A46237', bg: 'rgba(255, 255, 255, 0.45)' },
+] as const
 
 function initialGameFromQuery(): ArcadeGameId {
   if (typeof window === 'undefined') return 'snake'
@@ -36,95 +30,45 @@ function initialGameFromQuery(): ArcadeGameId {
   return 'snake'
 }
 
-function GamePreview({ id }: { id: ArcadeGameId }) {
-  if (id === 'snake') {
-    return (
-      <div
-        className="grid h-11 w-14 shrink-0 grid-cols-6 gap-[3px] rounded-lg p-1.5"
-        style={{ background: '#F3FAF5', border: '1px solid rgba(33, 110, 57, 0.18)' }}
-        aria-hidden="true"
-      >
-        {SNAKE_CELLS.map((level, i) => (
-          <span
-            key={i}
-            className="rounded-[2px]"
-            style={{ backgroundColor: SNAKE_PALETTE[level] }}
-          />
-        ))}
-      </div>
-    )
-  }
+function GameMark({ id, active }: { id: ArcadeGameId; active: boolean }) {
+  const color = active ? COLOR.primary : '#4A6B82'
+  const bg = active ? 'rgba(6, 113, 164, 0.12)' : 'rgba(6, 113, 164, 0.06)'
 
-  if (id === 'memory') {
-    const first = DECK_POOL[0]
-    const second = DECK_POOL[2] ?? DECK_POOL[1]
-    return (
-      <div className="relative flex h-11 w-14 shrink-0 items-center justify-center" aria-hidden="true">
-        {first && (
-          <div
-            className="flex h-9 w-8 -rotate-6 items-center justify-center rounded-md bg-white shadow-sm"
-            style={{ border: `1px solid ${PRIMARY.a15}` }}
-          >
-            <img src={first.colorIcon} alt="" className="h-5 w-5 object-contain" />
-          </div>
-        )}
-        {second && (
-          <div
-            className="-ml-2.5 flex h-9 w-8 rotate-6 items-center justify-center rounded-md bg-white shadow-sm"
-            style={{ border: `1px solid ${PRIMARY.a15}` }}
-          >
-            <img src={second.colorIcon} alt="" className="h-5 w-5 object-contain" />
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  if (id === 'stickers') {
-    const sample = stickersByRound.slice(0, 3)
-    return (
-      <div
-        className="relative flex h-11 w-14 shrink-0 items-center justify-around rounded-lg px-1.5"
-        style={{
-          background: 'linear-gradient(145deg, #242C3D 0%, #151B27 100%)',
-          border: '1px solid rgba(255, 255, 255, 0.14)',
-        }}
-        aria-hidden="true"
-      >
-        {sample.map((sticker, i) => (
-          <img
-            key={sticker.src}
-            src={sticker.src}
-            alt=""
-            className="h-4 w-4 object-contain"
-            style={{ transform: `rotate(${i === 0 ? -10 : i === 2 ? 12 : 4}deg)` }}
-          />
-        ))}
-      </div>
-    )
-  }
-
-  const topPhoto = photoCards[0]
-  const backPhoto = photoCards[1]
   return (
-    <div className="relative flex h-11 w-14 shrink-0 items-center justify-center" aria-hidden="true">
-      {backPhoto && (
-        <img
-          src={backPhoto.image}
-          alt=""
-          className="h-9 w-9 -rotate-12 rounded-md object-cover shadow-sm"
-          style={{ border: '1.5px solid #fff' }}
-        />
+    <span
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors"
+      style={{ background: bg, color }}
+      aria-hidden="true"
+    >
+      {id === 'snake' && (
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+          <rect x="3" y="4" width="4" height="4" rx="1" fill="currentColor" opacity="0.45" />
+          <rect x="8" y="4" width="4" height="4" rx="1" fill="currentColor" opacity="0.7" />
+          <rect x="8" y="9" width="4" height="4" rx="1" fill="currentColor" />
+          <rect x="13" y="9" width="4" height="4" rx="1" fill="currentColor" />
+          <circle cx="15" cy="5.5" r="1.5" fill="currentColor" opacity="0.55" />
+        </svg>
       )}
-      {topPhoto && (
-        <img
-          src={topPhoto.image}
-          alt=""
-          className="-ml-4 h-9 w-9 rotate-6 rounded-md object-cover shadow-sm"
-          style={{ border: '1.5px solid #fff' }}
-        />
+      {id === 'memory' && (
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="3.5" width="8" height="10" rx="2" />
+          <rect x="9" y="6.5" width="8" height="10" rx="2" fill="rgba(228, 239, 245, 0.9)" />
+        </svg>
       )}
-    </div>
+      {id === 'stickers' && (
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="4" width="14" height="10" rx="2" />
+          <path d="M2 16.5h16" />
+          <circle cx="10" cy="9" r="1.6" fill="currentColor" stroke="none" />
+        </svg>
+      )}
+      {id === 'throw' && (
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="5" y="5" width="10" height="11" rx="2" transform="rotate(-8 10 10.5)" />
+          <path d="M13 3.5c2 0.8 3.2 2.2 3.8 4" opacity="0.6" />
+        </svg>
+      )}
+    </span>
   )
 }
 
@@ -189,6 +133,9 @@ export function ArcadePage() {
     setEditingTag(false)
   }
 
+  const restEntries = boardEntries.slice(3)
+  const topScore = boardEntries[0]?.score ?? 1
+
   return (
     <div className="mx-auto flex min-h-[calc(100svh-10rem)] max-w-7xl flex-col justify-center px-6">
       <motion.header
@@ -205,8 +152,8 @@ export function ArcadePage() {
         </p>
       </motion.header>
 
-      <div className="mt-12 grid grid-cols-1 gap-12 lg:mt-14 lg:grid-cols-12 lg:gap-16">
-        {/* Left: 4 visual game rows */}
+      <div className="mt-10 grid grid-cols-1 gap-12 lg:mt-12 lg:grid-cols-12 lg:gap-16">
+        {/* Left: 4 game rows with unified minimal marks */}
         <section className="lg:col-span-5" aria-label="Games">
           <div style={{ borderTop: `1px solid ${PRIMARY.a15}` }}>
             {ARCADE_GAMES.map((game) => {
@@ -217,13 +164,13 @@ export function ArcadePage() {
                   key={game.id}
                   type="button"
                   onClick={() => setSelectedGame(game.id)}
-                  className="group flex w-full cursor-pointer items-center gap-4 px-2 py-4 text-left transition-colors"
+                  className="flex w-full cursor-pointer items-center gap-4 px-3 py-4 text-left transition-colors"
                   style={{
                     borderBottom: `1px solid ${PRIMARY.a15}`,
                     background: active ? 'rgba(255, 255, 255, 0.5)' : 'transparent',
                   }}
                 >
-                  <GamePreview id={game.id} />
+                  <GameMark id={game.id} active={active} />
 
                   <div className="min-w-0 flex-1">
                     <span
@@ -238,23 +185,15 @@ export function ArcadePage() {
                       </span>
                     )}
                   </div>
-
-                  <span
-                    className="h-1.5 w-1.5 shrink-0 rounded-full transition-opacity"
-                    style={{ background: COLOR.primary, opacity: active ? 1 : 0 }}
-                  />
                 </button>
               )
             })}
           </div>
         </section>
 
-        {/* Right: leaderboard */}
+        {/* Right: 3-step visual podium + runner-up bars */}
         <section className="lg:col-span-7" aria-label="Leaderboard">
-          <div
-            className="flex flex-wrap items-center justify-between gap-4 pb-5"
-            style={{ borderBottom: `1px solid ${PRIMARY.a15}` }}
-          >
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="gradient-text font-normal" style={{ fontSize: TEXT.h2, lineHeight: 1.15 }}>
                 {activeConfig.title}
@@ -267,7 +206,7 @@ export function ArcadePage() {
                       e.preventDefault()
                       commitInitials()
                     }}
-                    className="inline-flex items-center gap-1.5"
+                    className="inline-flex items-center"
                   >
                     <input
                       autoFocus
@@ -304,41 +243,88 @@ export function ArcadePage() {
             </a>
           </div>
 
-          {boardEntries.length === 0 ? (
-            <div className="py-12">
-              <p className="text-sm" style={{ color: COLOR.muted }}>
-                No scores yet. Finish a run to get on the board.
-              </p>
-            </div>
-          ) : (
-            <ul>
-              {boardEntries.map((entry, idx) => {
-                const rankColor = RANK_COLORS[idx] ?? COLOR.muted
+          {/* 3-step arcade podium */}
+          <div className="mt-8 grid grid-cols-3 items-end gap-3 sm:gap-4">
+            {PODIUM_SLOTS.map((slot) => {
+              const entry = boardEntries[slot.index]
+              return (
+                <div key={slot.rank} className="flex flex-col items-center">
+                  {entry ? (
+                    <div className="mb-2.5 text-center">
+                      <span className="block font-mono text-sm font-semibold tracking-wider" style={{ color: COLOR.heading }}>
+                        {entry.initials}
+                      </span>
+                      <span className="mt-0.5 block font-mono text-xs tabular-nums" style={{ color: COLOR.primary }}>
+                        {activeConfig.formatScore(entry.score, entry.meta)}
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="mb-2.5 font-mono text-xs" style={{ color: COLOR.muted }}>
+                      —
+                    </span>
+                  )}
+
+                  <div
+                    className={`${slot.height} flex w-full flex-col items-center justify-between rounded-t-2xl px-3 py-3 transition-colors`}
+                    style={{
+                      background: entry ? slot.bg : 'rgba(255, 255, 255, 0.25)',
+                      borderTop: `2px solid ${entry ? slot.accent : PRIMARY.a15}`,
+                      borderLeft: `1px solid ${PRIMARY.a10}`,
+                      borderRight: `1px solid ${PRIMARY.a10}`,
+                    }}
+                  >
+                    <span
+                      className="font-mono text-sm font-semibold"
+                      style={{ color: entry ? slot.accent : COLOR.muted }}
+                    >
+                      #{slot.rank}
+                    </span>
+                    {entry && (
+                      <span className="text-[11px]" style={{ color: COLOR.muted }}>
+                        {entry.date}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          {/* Runner-up proportional bars (#4–#10) */}
+          {restEntries.length > 0 && (
+            <ul className="mt-6 space-y-2">
+              {restEntries.map((entry, idx) => {
+                const rank = idx + 4
+                const ratio = activeConfig.higherIsBetter
+                  ? Math.max(0.14, Math.min(1, entry.score / Math.max(1, topScore)))
+                  : Math.max(0.14, Math.min(1, topScore / Math.max(1, entry.score)))
                 return (
                   <li
                     key={entry.id}
-                    className="flex items-center justify-between gap-4 py-4"
-                    style={{ borderBottom: `1px solid ${PRIMARY.a10}` }}
+                    className="relative overflow-hidden rounded-xl px-4 py-2.5"
+                    style={{ background: 'rgba(255, 255, 255, 0.38)' }}
                   >
-                    <div className="flex items-center gap-4">
-                      <span
-                        className="w-6 font-mono text-sm font-semibold tabular-nums"
-                        style={{ color: rankColor }}
-                      >
-                        {idx + 1}
-                      </span>
-                      <span className="font-mono text-sm font-medium tracking-wider" style={{ color: COLOR.heading }}>
-                        {entry.initials}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-6">
-                      <span className="font-mono text-sm font-medium tabular-nums" style={{ color: COLOR.primary }}>
-                        {activeConfig.formatScore(entry.score, entry.meta)}
-                      </span>
-                      <span className="w-14 text-right text-xs" style={{ color: COLOR.muted }}>
-                        {entry.date}
-                      </span>
+                    <div
+                      className="pointer-events-none absolute inset-y-0 left-0"
+                      style={{ width: `${Math.round(ratio * 100)}%`, background: PRIMARY.a08 }}
+                    />
+                    <div className="relative flex items-center justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        <span className="w-5 font-mono text-xs" style={{ color: COLOR.muted }}>
+                          {rank}
+                        </span>
+                        <span className="font-mono text-xs font-medium tracking-wider" style={{ color: COLOR.heading }}>
+                          {entry.initials}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <span className="font-mono text-xs tabular-nums" style={{ color: COLOR.primary }}>
+                          {activeConfig.formatScore(entry.score, entry.meta)}
+                        </span>
+                        <span className="w-12 text-right text-[11px]" style={{ color: COLOR.muted }}>
+                          {entry.date}
+                        </span>
+                      </div>
                     </div>
                   </li>
                 )

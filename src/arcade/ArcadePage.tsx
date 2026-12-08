@@ -190,9 +190,9 @@ export function ArcadePage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-6">
+    <div className="mx-auto flex min-h-[calc(100svh-10rem)] max-w-7xl flex-col justify-center px-6">
       <motion.header
-        className="mt-10 lg:mt-16"
+        className="pt-2 lg:pt-4"
         initial={reduceMotion ? false : { opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45, ease: EASE }}

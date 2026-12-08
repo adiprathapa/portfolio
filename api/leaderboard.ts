@@ -30,11 +30,25 @@ interface ResLike {
 
 const VALID_GAMES = new Set<GameId>(['snake', 'memory', 'stickers', 'throw'])
 const HIGHER_IS_BETTER: Record<GameId, boolean> = { snake: true, memory: false, stickers: true, throw: true }
+const SCORE_BOUNDS: Record<GameId, [number, number]> = {
+  snake: [1, 400],
+  memory: [1_000, 3_600_000],
+  stickers: [1, 100],
+  throw: [300, 150_000],
+}
 const MAX_ENTRIES = 15
 
 function redisConfig() {
-  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL
-  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN
+  const url =
+    process.env.KV_REST_API_URL ||
+    process.env.UPSTASH_REDIS_REST_URL ||
+    process.env.STORAGE_KV_REST_API_URL ||
+    process.env.STORAGE_REST_API_URL
+  const token =
+    process.env.KV_REST_API_TOKEN ||
+    process.env.UPSTASH_REDIS_REST_TOKEN ||
+    process.env.STORAGE_KV_REST_API_TOKEN ||
+    process.env.STORAGE_REST_API_TOKEN
   return url && token ? { url: url.replace(/\/$/, ''), token } : null
 }
 
@@ -101,7 +115,8 @@ export default async function handler(req: ReqLike, res: ResLike) {
     }
     const game = body.game as GameId
     const score = Math.round(body.score)
-    if (score <= 0 || score > 600_000) {
+    const [minScore, maxScore] = SCORE_BOUNDS[game]
+    if (score < minScore || score > maxScore) {
       res.status(400).json({ error: 'Score out of range' })
       return
     }

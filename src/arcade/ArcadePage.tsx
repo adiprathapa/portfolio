@@ -137,9 +137,9 @@ export function ArcadePage() {
   const topScore = boardEntries[0]?.score ?? 1
 
   return (
-    <div className="mx-auto flex min-h-[calc(100svh-10rem)] max-w-7xl flex-col justify-center px-6">
+    <div className="mx-auto min-h-[calc(100svh-4rem)] max-w-7xl px-6">
       <motion.header
-        className="pt-2 lg:pt-4"
+        className="mt-10 lg:mt-16"
         initial={reduceMotion ? false : { opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45, ease: EASE }}
@@ -152,7 +152,7 @@ export function ArcadePage() {
         </p>
       </motion.header>
 
-      <div className="mt-10 grid grid-cols-1 gap-12 lg:mt-12 lg:grid-cols-12 lg:gap-16">
+      <div className="mt-12 grid grid-cols-1 gap-12 lg:mt-14 lg:grid-cols-12 lg:items-stretch lg:gap-16">
         {/* Left: 4 game rows with unified minimal marks */}
         <section className="lg:col-span-5" aria-label="Games">
           <div style={{ borderTop: `1px solid ${PRIMARY.a15}` }}>
@@ -192,8 +192,8 @@ export function ArcadePage() {
         </section>
 
         {/* Right: 3-step visual podium + runner-up bars */}
-        <section className="lg:col-span-7" aria-label="Leaderboard">
-          <div className="flex flex-wrap items-center justify-between gap-4">
+        <section className="flex flex-col justify-between lg:col-span-7" aria-label="Leaderboard">
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
             <div>
               <h2 className="gradient-text font-normal" style={{ fontSize: TEXT.h2, lineHeight: 1.15 }}>
                 {activeConfig.title}
@@ -243,8 +243,11 @@ export function ArcadePage() {
             </a>
           </div>
 
-          {/* 3-step arcade podium */}
-          <div className="mt-8 grid grid-cols-3 items-end gap-3 sm:gap-4">
+          {/* 3-step arcade podium grounded on a shared baseline */}
+          <div
+            className="mt-8 grid grid-cols-3 items-end gap-3 sm:gap-4"
+            style={{ borderBottom: `1px solid ${PRIMARY.a20}` }}
+          >
             {PODIUM_SLOTS.map((slot) => {
               const entry = boardEntries[slot.index]
               return (

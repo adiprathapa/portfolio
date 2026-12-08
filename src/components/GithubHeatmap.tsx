@@ -103,6 +103,7 @@ export function GithubHeatmap() {
 
   const cellColor = (c: number, r: number, level: number) => {
     if (level === EMPTY_CELL) return 'transparent'
+    if (isGame && game.bonusCell && game.bonusCell.c === c && game.bonusCell.r === r) return '#EAB308'
     return (isGame && snakeColors.get(`${c},${r}`)) || LEVEL_COLORS[level] || LEVEL_COLORS[0]
   }
 
@@ -172,18 +173,22 @@ export function GithubHeatmap() {
                   }}
                 >
                   {displayGrid.map((week, c) =>
-                    week.map((level, r) => (
-                      <div
-                        key={`${c}-${r}`}
-                        style={{
-                          width: cell,
-                          height: cell,
-                          borderRadius: 2,
-                          backgroundColor: cellColor(c, r, isGame ? (game.liveGrid[c]?.[r] ?? level) : level),
-                          transition: isGame ? 'background-color 60ms' : 'none',
-                        }}
-                      />
-                    )),
+                    week.map((level, r) => {
+                      const isBonus = isGame && game.bonusCell?.c === c && game.bonusCell?.r === r
+                      return (
+                        <div
+                          key={`${c}-${r}`}
+                          style={{
+                            width: cell,
+                            height: cell,
+                            borderRadius: isBonus ? 4 : 2,
+                            backgroundColor: cellColor(c, r, isGame ? (game.liveGrid[c]?.[r] ?? level) : level),
+                            boxShadow: isBonus ? '0 0 10px rgba(234, 179, 8, 0.7)' : undefined,
+                            transition: isGame ? 'background-color 60ms' : 'none',
+                          }}
+                        />
+                      )
+                    }),
                   )}
                 </div>
 
@@ -194,8 +199,20 @@ export function GithubHeatmap() {
                 )}
 
                 {game.phase === 'playing' && (
-                  <div className="pointer-events-none absolute right-2 top-1 select-none" style={{ color: COLOR.primary, fontWeight: 600, fontSize: 13 }}>
-                    {game.score}
+                  <div className="pointer-events-none absolute right-2 top-1 flex select-none items-center gap-2 tabular-nums">
+                    {game.bonusFlash && (
+                      <span className="rounded-full px-1.5 py-0.5 text-[11px] font-semibold" style={{ background: 'rgba(234, 179, 8, 0.2)', color: '#A16207' }}>
+                        {game.bonusFlash}
+                      </span>
+                    )}
+                    {game.streak >= 3 && (
+                      <span className="rounded-full px-1.5 py-0.5 text-[11px] font-medium" style={{ background: 'rgba(6, 113, 164, 0.12)', color: COLOR.primary }}>
+                        {game.streak}x streak
+                      </span>
+                    )}
+                    <span style={{ color: COLOR.primary, fontWeight: 600, fontSize: 13 }}>
+                      {game.score}
+                    </span>
                   </div>
                 )}
 

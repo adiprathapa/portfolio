@@ -30,6 +30,9 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
   const [phase, setPhase] = useState<SnakePhase>('idle')
   const [score, setScore] = useState(0)
   const [best, setBest] = useState(0)
+  const [streak, setStreak] = useState(0)
+  const [bonusCell, setBonusCell] = useState<Cell | null>(null)
+  const [bonusFlash, setBonusFlash] = useState<string | null>(null)
   const [startCol, setStartCol] = useState(0)
   const [tick, setTick] = useState(0)
 
@@ -39,6 +42,10 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
   const directionQueue = useRef<Direction[]>([])
   const phaseRef = useRef<SnakePhase>('idle')
   const scoreRef = useRef(0)
+  const streakRef = useRef(0)
+  const lastEatAt = useRef(0)
+  const bonusRef = useRef<{ cell: Cell; expiresAt: number } | null>(null)
+  const nextBonusAt = useRef(0)
   const speed = useRef(BASE_MS)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const gameCols = useRef(0)
@@ -104,8 +111,31 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
       skipped++
     }
 
+    const now = performance.now()
+    if (bonusRef.current && now >= bonusRef.current.expiresAt) {
+      bonusRef.current = null
+      setBonusCell(null)
+    }
+    if (!bonusRef.current && now >= nextBonusAt.current && scoreRef.current >= 3) {
+      const open: Cell[] = []
+      for (let cc = 0; cc < cols; cc++) {
+        for (let rr = 0; rr < ROWS; rr++) {
+          if (g[cc]?.[rr] === 0 && !body.some((s) => s.c === cc && s.r === rr)) {
+            open.push({ c: cc, r: rr })
+          }
+        }
+      }
+      if (open.length > 0) {
+        const picked = open[Math.floor(Math.random() * open.length)]
+        bonusRef.current = { cell: picked, expiresAt: now + 7000 }
+        setBonusCell(picked)
+        nextBonusAt.current = now + 13000
+      }
+    }
+
     const value = g[c]?.[r]
-    const willEat = value !== undefined && value > 0
+    const hitBonus = bonusRef.current !== null && bonusRef.current.cell.c === c && bonusRef.current.cell.r === r
+    const willEat = (value !== undefined && value > 0) || hitBonus
     const hitSelf = body.some((s, i) => s.r === r && s.c === c && (willEat || i < body.length - 1))
     if (value === undefined || hitSelf) {
       end()
@@ -116,15 +146,35 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
 
     if (!willEat) {
       body.pop()
+      if (streakRef.current > 0 && now - lastEatAt.current > 2600) {
+        streakRef.current = 0
+        setStreak(0)
+      }
       setTick((t) => t + 1)
       scheduleNext()
       return
     }
 
-    scoreRef.current++
+    if (now - lastEatAt.current <= 2600) {
+      streakRef.current += 1
+    } else {
+      streakRef.current = 1
+    }
+    lastEatAt.current = now
+    setStreak(streakRef.current)
+
+    if (hitBonus) {
+      scoreRef.current += 3
+      bonusRef.current = null
+      setBonusCell(null)
+      setBonusFlash('+3')
+      setTimeout(() => setBonusFlash(null), 900)
+    } else {
+      scoreRef.current += 1
+      g[c][r] = 0
+      foodLeft.current--
+    }
     setScore(scoreRef.current)
-    g[c][r] = 0
-    foodLeft.current--
     setTick((t) => t + 1)
 
     if (foodLeft.current <= 0) {
@@ -163,7 +213,14 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
     direction.current = 'RIGHT'
     directionQueue.current = []
     scoreRef.current = 0
+    streakRef.current = 0
+    lastEatAt.current = 0
+    bonusRef.current = null
+    nextBonusAt.current = performance.now() + 5000
     setScore(0)
+    setStreak(0)
+    setBonusCell(null)
+    setBonusFlash(null)
     speed.current = BASE_MS
     phaseRef.current = 'playing'
     setPhase('playing')
@@ -252,6 +309,9 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
     phase,
     score,
     best,
+    streak,
+    bonusCell,
+    bonusFlash,
     tick,
     /** First grid column shown while playing. */
     startCol,

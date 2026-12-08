@@ -21,13 +21,13 @@ function Key({ children }: { children: ReactNode }) {
 
 const MOBILE_CONTROLS: [ReactNode, string][] = [
   [<><Key>◀</Key><Key>▶</Key></>, 'tap arrows to move'],
-  [<Key>▲</Key>, 'tap to jump (hold for higher)'],
+  [<Key>▲</Key>, 'jump & double-jump'],
   [<Key>Exit</Key>, 'top-right button'],
 ]
 
 const DESKTOP_CONTROLS: [ReactNode, string][] = [
   [<><Key>←</Key><Key>→</Key></>, 'move'],
-  [<><Key>Space</Key><span className="text-[11px] opacity-60">/</span><Key>↑</Key></>, 'jump (hold for higher)'],
+  [<><Key>Space</Key><span className="text-[11px] opacity-60">/</span><Key>↑</Key></>, 'jump & double-jump'],
   [<Key>R</Key>, 'restart'],
   [<Key>Esc</Key>, 'exit'],
 ]
@@ -61,7 +61,7 @@ export function PlatformerIntro({ isMobile, onStart, onExit }: {
 
         <div className="px-5 pb-5 pt-3">
           <p className="mb-4 text-sm" style={{ color: PRIMARY.a85 }}>
-            Hop across the words on each project card and touch the orange ⚑ flag before the next card stacks on top of you.
+            Hop across the words on each project card, grab golden stars (-0.5s each), and touch the orange ⚑ flag before the next card stacks on top of you.
           </p>
           <div
             className="mx-auto mb-5 rounded-xl px-4 py-3"

@@ -37,16 +37,61 @@ interface ScrollAnimation {
   duration: number
 }
 
+interface FxParticle {
+  x: number
+  y: number
+  vx: number
+  vy: number
+  r: number
+  color: string
+  life: number
+  maxLife: number
+}
+
+interface FxRing {
+  x: number
+  y: number
+  r: number
+  life: number
+  maxLife: number
+}
+
+interface FxPopup {
+  x: number
+  y: number
+  text: string
+  color: string
+  life: number
+  maxLife: number
+}
+
+interface CardStar {
+  id: string
+  wordIndex: number
+  collected: boolean
+}
+
+const STAR_BONUS_MS = 500
+
+function formatRunClock(ms: number) {
+  const sec = Math.max(0, ms) / 1000
+  return `${sec.toFixed(1)}s`
+}
+
 export function ProjectsGame({ onExit }: { onExit: () => void }) {
   const [phase, setPhase] = useState<PlatformerPhase>('intro')
   const [flagsReached, setFlagsReached] = useState(0)
+  const [starsCollected, setStarsCollected] = useState(0)
+  const [liveMs, setLiveMs] = useState(0)
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
   const isMobile = useIsMobile()
 
   const phaseRef = useRef<PlatformerPhase>('intro')
   const capooRef = useRef<HTMLDivElement>(null)
+  const fxCanvasRef = useRef<HTMLCanvasElement>(null)
   const runStartedAtRef = useRef<number>(0)
   const safeUntilRef = useRef<number>(0)
+  const starsCountRef = useRef<number>(0)
   const timersRef = useRef<number[]>([])
 
   const clearTimers = useCallback(() => {
@@ -63,17 +108,26 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     return id
   }, [])
 
-  // Position and physics
+  // Position, physics, and juice
   const x = useRef(0)
   const y = useRef(40)
   const vy = useRef(0)
   const facing = useRef<1 | -1>(1)
   const moveLeft = useRef(false)
   const moveRight = useRef(false)
+  const wasGrounded = useRef(false)
   const lastGroundedAt = useRef(0)
+  const airJumpsLeft = useRef(1)
   const jumpBufferedUntil = useRef(0)
   const jumpHeld = useRef(false)
+  const squash = useRef(0) // +1 stretch on jump, -1 squash on landing
   const lastFrame = useRef<number | null>(null)
+
+  // FX collections
+  const particles = useRef<FxParticle[]>([])
+  const rings = useRef<FxRing[]>([])
+  const popups = useRef<FxPopup[]>([])
+  const starsByCard = useRef<Record<string, CardStar[]>>({})
 
   // Progress through the stack
   const cardIdx = useRef(0)
@@ -83,21 +137,49 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
   const scrollAnim = useRef<ScrollAnimation | null>(null)
   const railTop = useRef(0)
 
-  // Input handlers close over the first render, so reach the latest via refs.
   const restartRef = useRef<() => void>(() => {})
   const advanceRef = useRef<() => void>(() => {})
+
+  const spawnBurst = useCallback((bx: number, by: number, color: string, count: number) => {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2
+      const spd = 60 + Math.random() * 170
+      particles.current.push({
+        x: bx,
+        y: by,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 35,
+        r: 2.5 + Math.random() * 3,
+        color,
+        life: 0.42 + Math.random() * 0.2,
+        maxLife: 0.62,
+      })
+    }
+  }, [])
+
+  const spawnRing = useCallback((rx: number, ry: number) => {
+    rings.current.push({ x: rx, y: ry, r: 8, life: 0.28, maxLife: 0.28 })
+  }, [])
+
+  const spawnPopup = useCallback((px: number, py: number, text: string, color: string) => {
+    popups.current.push({ x: px, y: py, text, color, life: 0.85, maxLife: 0.85 })
+  }, [])
 
   const setPhaseSync = useCallback((next: PlatformerPhase) => {
     phaseRef.current = next
     setPhase(next)
-    // Stop fighting the user's scroll the instant the run ends.
     if (isOver(next)) scrollAnim.current = null
   }, [])
 
   const drawCapoo = useCallback(() => {
     if (!capooRef.current) return
+    const stretchY = 1 + squash.current * 0.16
+    const stretchX = 1 - squash.current * 0.11
+    const moveTilt = moveLeft.current ? -7 : moveRight.current ? 7 : 0
+    // capoo-run.webp faces left natively, so -facing faces right when facing === 1
     capooRef.current.style.transform =
-      `translate3d(${x.current - CAPOO_W / 2}px, ${y.current}px, 0) scaleX(${facing.current})`
+      `translate3d(${(x.current - CAPOO_W / 2).toFixed(1)}px, ${y.current.toFixed(1)}px, 0) ` +
+      `rotate(${moveTilt}deg) scale(${(-facing.current * stretchX).toFixed(3)}, ${stretchY.toFixed(3)})`
   }, [])
 
   const placeOnFirstWord = useCallback((slug: string) => {
@@ -108,9 +190,23 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     return true
   }, [])
 
+  const initStarsForCard = useCallback((slug: string) => {
+    if (starsByCard.current[slug]) return
+    const words = wordRects().filter((w) => w.key === slug)
+    if (words.length < 4) {
+      starsByCard.current[slug] = []
+      return
+    }
+    const idxA = Math.floor(words.length * 0.34)
+    const idxB = Math.floor(words.length * 0.68)
+    starsByCard.current[slug] = [
+      { id: `${slug}-a`, wordIndex: idxA, collected: false },
+      { id: `${slug}-b`, wordIndex: idxB, collected: false },
+    ]
+  }, [])
+
   const scrollYForCard = useCallback((idx: number) => railTop.current + idx * scrollPerCard(), [])
 
-  /** Starts the per-card race: the next card stacks in as the page scrolls. */
   const startCardRace = useCallback((idx: number) => {
     const isLast = idx >= PROJECT_SLUGS.length - 1
     const from = scrollYForCard(idx)
@@ -131,6 +227,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     reachedSlug.current = PROJECT_SLUGS[nextIdx]
     teleporting.current = true
     vy.current = 0
+    airJumpsLeft.current = 1
     facing.current = 1
 
     scrollAnim.current = {
@@ -139,14 +236,14 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       startedAt: performance.now(),
       duration: TELEPORT_MS,
     }
-    // Hand control back to physics once the snap-scroll has settled.
     schedule(() => {
       if (phaseRef.current !== 'playing') return
       teleporting.current = false
-      safeUntilRef.current = performance.now() + 400
+      safeUntilRef.current = performance.now() + 450
+      initStarsForCard(PROJECT_SLUGS[nextIdx])
       startCardRace(nextIdx)
     }, TELEPORT_MS + 80)
-  }, [schedule, scrollYForCard, startCardRace])
+  }, [initStarsForCard, schedule, scrollYForCard, startCardRace])
 
   const clearFlags = useCallback(() => {
     reachedFlags.current.clear()
@@ -156,9 +253,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
 
   // Setup
   useEffect(() => {
-    // Lets CSS widen the gaps between words so the level reads as platforms.
     document.documentElement.classList.add('capoo-game')
-    // Flags live in the project cards, which outlive the game.
     reachedFlags.current.clear()
     document.querySelectorAll('.flag-reached').forEach((el) => el.classList.remove('flag-reached'))
 
@@ -175,7 +270,6 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     reachedSlug.current = PROJECT_SLUGS[0]
     window.scrollTo(0, railTop.current)
 
-    // Place Capoo once layout has settled.
     const placeId = window.setTimeout(() => placeOnFirstWord(PROJECT_SLUGS[0]), 50)
     return () => {
       clearTimeout(placeId)
@@ -183,6 +277,22 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       document.documentElement.classList.remove('capoo-game')
     }
   }, [clearFlags, clearTimers, placeOnFirstWord, setPhaseSync])
+
+  // Keep FX canvas matched to viewport
+  useEffect(() => {
+    const resizeFx = () => {
+      const c = fxCanvasRef.current
+      if (!c) return
+      const dpr = window.devicePixelRatio || 1
+      c.width = Math.floor(window.innerWidth * dpr)
+      c.height = Math.floor(window.innerHeight * dpr)
+      const ctx = c.getContext('2d')
+      if (ctx) ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    }
+    resizeFx()
+    window.addEventListener('resize', resizeFx)
+    return () => window.removeEventListener('resize', resizeFx)
+  }, [])
 
   const restart = useCallback(() => {
     clearTimers()
@@ -192,16 +302,24 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     vy.current = 0
     lastFrame.current = null
     facing.current = 1
+    wasGrounded.current = false
     lastGroundedAt.current = 0
+    airJumpsLeft.current = 1
     jumpBufferedUntil.current = 0
     jumpHeld.current = false
+    squash.current = 0
     teleporting.current = false
     scrollAnim.current = null
+    particles.current = []
+    rings.current = []
+    popups.current = []
+    starsByCard.current = {}
+    starsCountRef.current = 0
+    setStarsCollected(0)
+    setLiveMs(0)
     setElapsedMs(null)
     clearFlags()
 
-    // Park Capoo off screen until the spawn point resolves, so he does not
-    // flash at the top of the viewport while the rail re-renders.
     y.current = -CAPOO_H * 4
     x.current = window.innerWidth * 0.35
 
@@ -209,7 +327,8 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       setPhaseSync('starting')
       schedule(() => {
         runStartedAtRef.current = performance.now()
-        safeUntilRef.current = performance.now() + 400
+        safeUntilRef.current = performance.now() + 450
+        initStarsForCard(PROJECT_SLUGS[0])
         setPhaseSync('playing')
         startCardRace(0)
       }, START_DELAY_MS)
@@ -221,16 +340,25 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       } else if (attempts < 20) {
         requestAnimationFrame(() => placeAndStart(attempts + 1))
       } else {
-        // Give up locating the spawn word; gravity will land him somewhere.
         y.current = 40
         begin()
       }
     }
     requestAnimationFrame(() => placeAndStart())
-  }, [clearFlags, clearTimers, placeOnFirstWord, schedule, setPhaseSync, startCardRace])
+  }, [clearFlags, clearTimers, initStarsForCard, placeOnFirstWord, schedule, setPhaseSync, startCardRace])
 
   useEffect(() => { restartRef.current = restart }, [restart])
   useEffect(() => { advanceRef.current = advanceToNextCard }, [advanceToNextCard])
+
+  // Live HUD clock
+  useEffect(() => {
+    if (phase !== 'playing') return
+    const id = window.setInterval(() => {
+      const raw = performance.now() - runStartedAtRef.current
+      setLiveMs(Math.max(0, raw - starsCountRef.current * STAR_BONUS_MS))
+    }, 100)
+    return () => window.clearInterval(id)
+  }, [phase])
 
   // Input
   useEffect(() => {
@@ -259,7 +387,6 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       if (JUMP_KEYS.includes(e.key)) {
         e.preventDefault()
         if (e.repeat) return
-        // Buffered, then consumed by the loop once grounded or within coyote time.
         jumpBufferedUntil.current = performance.now() + JUMP_BUFFER_MS
         jumpHeld.current = true
       }
@@ -292,10 +419,6 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     }
   }, [onExit])
 
-  // Block wheel scrolling during play so the desktop user cannot fight the
-  // auto-scroll. Touchmove is deliberately left alone: preventing it on iOS
-  // leaves the page stuck even after the listener is removed, and on mobile
-  // the next auto-scroll frame overrides a manual swipe anyway.
   useEffect(() => {
     const prevent = (e: Event) => {
       if (isOver(phaseRef.current)) return
@@ -305,8 +428,6 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     return () => window.removeEventListener('wheel', prevent)
   }, [])
 
-  // Lock the page behind the intro modal. Body overflow is the iOS-safe way;
-  // preventing touchmove leaves Safari wedged after release.
   useEffect(() => {
     if (phase !== 'intro') return
     const previous = document.body.style.overflow
@@ -314,7 +435,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     return () => { document.body.style.overflow = previous }
   }, [phase])
 
-  // Game loop
+  // Game loop + Canvas FX rendering
   useEffect(() => {
     let raf: number
 
@@ -330,6 +451,101 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       if (progress >= 1) scrollAnim.current = null
     }
 
+    const renderFx = (dt: number, t: number, slug: string, words: ReturnType<typeof wordRects>) => {
+      const c = fxCanvasRef.current
+      if (!c) return
+      const ctx = c.getContext('2d')
+      if (!ctx) return
+      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight)
+
+      // Draw collectible stars on active card
+      const cardStars = starsByCard.current[slug] ?? []
+      for (const star of cardStars) {
+        if (star.collected) continue
+        const wRect = words[star.wordIndex]
+        if (!wRect || isWordCovered(wRect)) continue
+        const sx = (wRect.left + wRect.right) / 2
+        const sy = wRect.top - 22 + Math.sin(t * 0.005 + star.wordIndex) * 4
+
+        // Check pickup
+        if (
+          phaseRef.current === 'playing' &&
+          !teleporting.current &&
+          Math.abs(x.current - sx) < 28 &&
+          Math.abs(y.current + CAPOO_H / 2 - sy) < 28
+        ) {
+          star.collected = true
+          starsCountRef.current += 1
+          setStarsCollected(starsCountRef.current)
+          spawnBurst(sx, sy, '#EAB308', 12)
+          spawnPopup(sx, sy - 14, '-0.5s', '#B45309')
+          continue
+        }
+
+        ctx.save()
+        ctx.translate(sx, sy)
+        ctx.fillStyle = '#EAB308'
+        ctx.shadowColor = 'rgba(234, 179, 8, 0.45)'
+        ctx.shadowBlur = 10
+        ctx.beginPath()
+        for (let k = 0; k < 5; k++) {
+          const outer = (k * 2 * Math.PI) / 5 - Math.PI / 2
+          const inner = outer + Math.PI / 5
+          ctx.lineTo(Math.cos(outer) * 9, Math.sin(outer) * 9)
+          ctx.lineTo(Math.cos(inner) * 4.2, Math.sin(inner) * 4.2)
+        }
+        ctx.closePath()
+        ctx.fill()
+        ctx.restore()
+      }
+
+      // Double-jump expanding air rings
+      for (let i = rings.current.length - 1; i >= 0; i--) {
+        const ring = rings.current[i]
+        ring.r += 95 * dt
+        ring.life -= dt
+        if (ring.life <= 0) { rings.current.splice(i, 1); continue }
+        ctx.save()
+        ctx.globalAlpha = ring.life / ring.maxLife
+        ctx.strokeStyle = '#38BDF8'
+        ctx.lineWidth = 2.2
+        ctx.beginPath()
+        ctx.ellipse(ring.x, ring.y, ring.r, ring.r * 0.36, 0, 0, Math.PI * 2)
+        ctx.stroke()
+        ctx.restore()
+      }
+
+      // Particles
+      for (let i = particles.current.length - 1; i >= 0; i--) {
+        const p = particles.current[i]
+        p.x += p.vx * dt
+        p.y += p.vy * dt
+        p.vy += 240 * dt
+        p.life -= dt
+        if (p.life <= 0) { particles.current.splice(i, 1); continue }
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife)
+        ctx.fillStyle = p.color
+        ctx.beginPath()
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      ctx.globalAlpha = 1
+
+      // Floating popups
+      ctx.font = '600 13px Poppins, sans-serif'
+      ctx.textAlign = 'center'
+      for (let i = popups.current.length - 1; i >= 0; i--) {
+        const pop = popups.current[i]
+        pop.y -= 44 * dt
+        pop.life -= dt
+        if (pop.life <= 0) { popups.current.splice(i, 1); continue }
+        ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife)
+        ctx.fillStyle = pop.color
+        ctx.fillText(pop.text, pop.x, pop.y)
+      }
+      ctx.globalAlpha = 1
+    }
+
     const step = (t: number) => {
       const previous = lastFrame.current
       lastFrame.current = t
@@ -337,22 +553,25 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
 
       runScrollAnimation(t)
 
+      const slug = PROJECT_SLUGS[cardIdx.current]
+      const words = wordRects().filter((w) => w.key === slug).sort((a, b) => a.top - b.top)
+
       if (phaseRef.current !== 'playing') {
+        renderFx(dt, t, slug, words)
         raf = requestAnimationFrame(step)
         return
       }
 
-      const slug = PROJECT_SLUGS[cardIdx.current]
+      squash.current *= Math.pow(0.001, dt)
 
       if (teleporting.current) {
-        // Pin Capoo to the new card's first word while the page scrolls under him.
         if (placeOnFirstWord(slug)) vy.current = 0
         drawCapoo()
+        renderFx(dt, t, slug, words)
         raf = requestAnimationFrame(step)
         return
       }
 
-      // Horizontal movement — clamp inside the active project card when visible
       let dx = 0
       if (moveLeft.current) dx -= MOVE_SPEED * dt
       if (moveRight.current) dx += MOVE_SPEED * dt
@@ -362,40 +581,50 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       const maxX = activeCardRect ? activeCardRect.right - CAPOO_W / 2 - 4 : window.innerWidth - 20
       x.current = Math.max(minX, Math.min(maxX, x.current + dx))
 
-      // Coyote time: a buffered jump fires if he was grounded recently.
-      if (jumpBufferedUntil.current >= t && t - lastGroundedAt.current <= COYOTE_MS) {
-        vy.current = JUMP_VY
-        jumpBufferedUntil.current = 0
-        lastGroundedAt.current = 0
+      // Ground/coyote jump OR crisp mid-air Double Jump
+      if (jumpBufferedUntil.current >= t) {
+        if (t - lastGroundedAt.current <= COYOTE_MS) {
+          vy.current = JUMP_VY
+          jumpBufferedUntil.current = 0
+          lastGroundedAt.current = 0
+          airJumpsLeft.current = 1
+          squash.current = 1
+          spawnBurst(x.current, y.current + CAPOO_H, 'rgba(6, 113, 164, 0.5)', 5)
+        } else if (airJumpsLeft.current > 0) {
+          vy.current = JUMP_VY * 0.92
+          jumpBufferedUntil.current = 0
+          airJumpsLeft.current = 0
+          squash.current = 1.15
+          spawnRing(x.current, y.current + CAPOO_H)
+          spawnBurst(x.current, y.current + CAPOO_H, '#38BDF8', 8)
+        }
       }
-      // Variable jump height: releasing mid-rise cuts the ascent short.
       if (!jumpHeld.current && vy.current < JUMP_CUT_VY) vy.current = JUMP_CUT_VY
 
       const prevY = y.current
       vy.current += GRAVITY * dt
       let nextY = y.current + vy.current * dt
 
-      // Each card is its own level, so only its words are platforms.
-      const words = wordRects()
-        .filter((w) => w.key === slug)
-        .sort((a, b) => a.top - b.top)
-
       const footHalf = CAPOO_W * 0.35
       let landed = false
       if (vy.current >= 0) {
         for (const word of words) {
-          // Forgiving foot width overlap so grazing the edge of a word still lands.
           if (x.current + footHalf < word.left || x.current - footHalf > word.right) continue
           if (prevY + CAPOO_H > word.top + LAND_TOLERANCE || nextY + CAPOO_H < word.top - 2) continue
-          // Reject words buried under a later card.
           if (isWordCovered(word)) continue
           nextY = word.top - CAPOO_H
+          if (!wasGrounded.current && vy.current > 180) {
+            squash.current = -0.85
+            spawnBurst(x.current, nextY + CAPOO_H, 'rgba(6, 113, 164, 0.38)', 4)
+          }
           vy.current = 0
           landed = true
+          airJumpsLeft.current = 1
           reachedSlug.current = word.key
           break
         }
       }
+      wasGrounded.current = landed
       if (landed) lastGroundedAt.current = t
       y.current = nextY
 
@@ -413,8 +642,11 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
           reachedFlags.current.add(flag.key)
           flag.el.classList.add('flag-reached')
           setFlagsReached(reachedFlags.current.size)
+          spawnBurst((flag.left + flag.right) / 2, (flag.top + flag.bottom) / 2, '#F97316', 18)
+          spawnPopup((flag.left + flag.right) / 2, flag.top - 10, 'CARD CLEAR!', '#EA580C')
           if (flag.key === FINAL_PROJECT_SLUG) {
-            const totalMs = Math.max(3000, Math.round(performance.now() - runStartedAtRef.current))
+            const rawMs = performance.now() - runStartedAtRef.current
+            const totalMs = Math.max(3000, Math.round(rawMs - starsCountRef.current * STAR_BONUS_MS))
             setElapsedMs(totalMs)
             recordArcadeScore('platformer', totalMs)
             setPhaseSync('won')
@@ -425,17 +657,13 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
         break
       }
 
-      // Death: pushed off the top of the viewport.
       if (y.current + CAPOO_H < 0) setPhaseSync('dead-top')
-
-      // Death: fell past the card's bottom edge — there is nothing beneath it.
       if (activeCardRect) {
         if (y.current > activeCardRect.bottom - 4) setPhaseSync('dead-bottom')
       } else if (y.current > window.innerHeight + 40) {
         setPhaseSync('dead-bottom')
       }
 
-      // Death: the race caught up and the next card is overlapping him (with post-teleport grace).
       if (
         phaseRef.current === 'playing' &&
         t > safeUntilRef.current &&
@@ -446,14 +674,14 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       }
 
       drawCapoo()
+      renderFx(dt, t, slug, words)
       raf = requestAnimationFrame(step)
     }
 
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
-  }, [drawCapoo, placeOnFirstWord, setPhaseSync])
+  }, [drawCapoo, placeOnFirstWord, setPhaseSync, spawnBurst, spawnPopup, spawnRing])
 
-  // Lets automated checks reach each flag without playing the level.
   useEffect(() => {
     if (!import.meta.env.DEV) return
     const w = window as Window & { __capooTest?: { touchFlag: () => boolean } }
@@ -471,48 +699,72 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
   }, [])
 
   const beginPlay = useCallback(() => {
-    // Re-place in case layout shifted while the intro was up.
     placeOnFirstWord(PROJECT_SLUGS[0])
     vy.current = 0
+    airJumpsLeft.current = 1
+    starsByCard.current = {}
+    starsCountRef.current = 0
+    setStarsCollected(0)
+    setLiveMs(0)
     runStartedAtRef.current = performance.now()
-    safeUntilRef.current = performance.now() + 400
+    safeUntilRef.current = performance.now() + 450
+    initStarsForCard(PROJECT_SLUGS[0])
     setElapsedMs(null)
     setPhaseSync('playing')
     startCardRace(0)
-  }, [placeOnFirstWord, setPhaseSync, startCardRace])
+  }, [initStarsForCard, placeOnFirstWord, setPhaseSync, startCardRace])
 
   const showControls = isMobile && phase !== 'intro'
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[100]">
+      <canvas ref={fxCanvasRef} className="pointer-events-none fixed inset-0 h-full w-full" aria-hidden="true" />
+
       {phase !== 'intro' && (
         <>
           <div
             data-game-ui
-            className="pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium"
+            className="pointer-events-none absolute left-1/2 top-4 flex -translate-x-1/2 items-center gap-4 whitespace-nowrap rounded-full px-4 py-1.5 tabular-nums text-xs font-medium"
             style={{
-              color: COLOR.primary,
-              background: 'rgba(255,255,255,0.85)',
+              color: COLOR.heading,
+              background: 'rgba(255,255,255,0.88)',
               border: `1px solid ${PRIMARY.a20}`,
-              backdropFilter: 'blur(4px)',
+              backdropFilter: 'blur(8px)',
             }}
           >
-            Flags {flagsReached} / {PROJECT_SLUGS.length}
+            <span>Card <strong style={{ color: COLOR.primary }}>{Math.min(flagsReached + 1, PROJECT_SLUGS.length)}/{PROJECT_SLUGS.length}</strong></span>
+            <span>Time <strong style={{ color: COLOR.primary }}>{formatRunClock(liveMs)}</strong></span>
+            <span>★ <strong style={{ color: '#B45309' }}>{starsCollected}</strong></span>
           </div>
 
-          <button
-            data-game-ui
-            onClick={(e) => { e.stopPropagation(); onExit() }}
-            className="pointer-events-auto absolute right-4 top-4 cursor-pointer rounded-full px-3 py-1.5 text-xs font-medium"
-            style={{
-              color: COLOR.primary,
-              background: 'rgba(255,255,255,0.9)',
-              border: `1px solid ${PRIMARY.a25}`,
-              backdropFilter: 'blur(6px)',
-            }}
-          >
-            Exit
-          </button>
+          <div data-game-ui className="pointer-events-auto absolute right-4 top-4 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); restart() }}
+              className="cursor-pointer rounded-full px-3 py-1.5 text-xs font-medium transition-colors hover:bg-white"
+              style={{
+                color: COLOR.primary,
+                background: 'rgba(255,255,255,0.88)',
+                border: `1px solid ${PRIMARY.a25}`,
+                backdropFilter: 'blur(6px)',
+              }}
+            >
+              Restart
+            </button>
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); onExit() }}
+              className="cursor-pointer rounded-full px-3 py-1.5 text-xs font-medium transition-colors hover:bg-white"
+              style={{
+                color: COLOR.primary,
+                background: 'rgba(255,255,255,0.88)',
+                border: `1px solid ${PRIMARY.a25}`,
+                backdropFilter: 'blur(6px)',
+              }}
+            >
+              Exit
+            </button>
+          </div>
         </>
       )}
 
@@ -542,17 +794,15 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
         }}
       >
         <img
-          src="/headshot.webp"
-          alt="Player"
+          src="/capoo-run.webp"
+          alt="Capoo"
           draggable={false}
           style={{
             width: '100%',
             height: '100%',
-            objectFit: 'cover',
-            borderRadius: '50%',
-            border: '2px solid #fff',
+            objectFit: 'contain',
             pointerEvents: 'none',
-            filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.25))',
+            filter: 'drop-shadow(0 5px 7px rgba(6, 113, 164, 0.28))',
           }}
         />
       </div>

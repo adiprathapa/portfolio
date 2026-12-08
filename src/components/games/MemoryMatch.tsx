@@ -139,9 +139,17 @@ export function MemoryMatch({ onClose, onConveyorGame }: { onClose: () => void; 
               {difficulty ? `${difficulty.label} · ${difficulty.description}` : 'Match the tech stack pairs'}
             </p>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            {difficulty && game.streak >= 2 && !game.gameOver && (
+              <span
+                className="rounded-full px-2 py-0.5 tabular-nums text-[11px] font-semibold"
+                style={{ background: 'rgba(234, 179, 8, 0.16)', color: '#A16207' }}
+              >
+                {game.streak}x streak
+              </span>
+            )}
             {difficulty && (
-              <div className="font-mono text-xs" style={{ color: PRIMARY.a50 }}>
+              <div className="tabular-nums text-xs" style={{ color: PRIMARY.a50 }}>
                 {formatClock(game.elapsed)} &middot; {game.moves} {game.moves === 1 ? 'move' : 'moves'}
                 {isConveyor && ` · ${game.matched.size / 2}/${game.cards.length / 2}`}
               </div>
@@ -236,8 +244,9 @@ export function MemoryMatch({ onClose, onConveyorGame }: { onClose: () => void; 
               className="flex flex-col items-center justify-center py-12"
             >
               <p className="mb-1 font-normal" style={{ color: COLOR.primary, fontSize: TEXT.h2 }}>Nice!</p>
-              <p className="mb-5 text-sm" style={{ color: PRIMARY.a50 }}>
+              <p className="mb-5 tabular-nums text-sm" style={{ color: PRIMARY.a50 }}>
                 {difficulty?.label} &middot; {formatClock(game.elapsed)} &middot; {game.moves} moves
+                {game.bestStreak >= 2 && ` · ${game.bestStreak}x best streak`}
               </p>
               <div className="flex gap-3">
                 <PillButton onClick={() => difficulty && start(difficulty)}>Play Again</PillButton>

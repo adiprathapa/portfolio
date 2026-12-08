@@ -53,9 +53,29 @@ function RoundPrompt({ game, isLg }: { game: Game; isLg: boolean }) {
             </>
           )}
         </p>
-        <p className="mt-0.5 text-xs" style={{ color: PRIMARY.a50 }}>
-          {game.round + 1} / {game.rounds.length} &middot; Click on the lid where it belongs
+        <p className="mt-0.5 tabular-nums text-xs" style={{ color: PRIMARY.a50 }}>
+          {game.round + 1} / {game.rounds.length}
+          {game.scores.length > 0 ? ` · Avg ${game.averageScore}%` : ' · Click on the lid where it belongs'}
         </p>
+        <div className="mt-1.5 flex gap-1" aria-hidden="true">
+          {game.rounds.map((_, idx) => {
+            const done = idx < game.scores.length
+            const activeRound = idx === game.round
+            return (
+              <span
+                key={idx}
+                className="h-1 flex-1 rounded-full transition-colors"
+                style={{
+                  background: done
+                    ? COLOR.primary
+                    : activeRound
+                      ? PRIMARY.a50
+                      : PRIMARY.a15,
+                }}
+              />
+            )
+          })}
+        </div>
       </div>
       {game.roundAccuracy !== null && isLg ? (
         <PillButton className="shrink-0 px-4 py-1.5" onClick={game.nextRound}>

@@ -15,6 +15,8 @@ export function useMemoryGame(initialPairs?: number) {
   const [matched, setMatched] = useState<Set<number>>(new Set())
   const [selected, setSelected] = useState<number[]>([])
   const [moves, setMoves] = useState(0)
+  const [streak, setStreak] = useState(0)
+  const [bestStreak, setBestStreak] = useState(0)
   const [startTime, setStartTime] = useState<number | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const gameOver = cards.length > 0 && matched.size === cards.length
@@ -33,6 +35,8 @@ export function useMemoryGame(initialPairs?: number) {
     setMatched(new Set())
     setSelected([])
     setMoves(0)
+    setStreak(0)
+    setBestStreak(0)
     setStartTime(null)
     setElapsed(0)
     locked.current = false
@@ -63,7 +67,13 @@ export function useMemoryGame(initialPairs?: number) {
     const settle = () => {
       if (isMatch) {
         setMatched((prev) => new Set([...prev, firstId, secondId]))
+        setStreak((s) => {
+          const nextStreak = s + 1
+          setBestStreak((b) => Math.max(b, nextStreak))
+          return nextStreak
+        })
       } else {
+        setStreak(0)
         setFlipped((prev) => {
           const remaining = new Set(prev)
           remaining.delete(firstId)
@@ -84,6 +94,8 @@ export function useMemoryGame(initialPairs?: number) {
     cards,
     matched,
     moves,
+    streak,
+    bestStreak,
     elapsed,
     gameOver,
     deal,

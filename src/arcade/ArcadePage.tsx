@@ -233,7 +233,7 @@ export function ArcadePage() {
         {/* Left: 5 game rows */}
         <section className="lg:col-span-5" aria-label="Games">
           <div style={{ borderTop: `1px solid ${PRIMARY.a15}` }}>
-            {ARCADE_GAMES.map((game, idx) => {
+            {ARCADE_GAMES.map((game) => {
               const best = getPersonalBest(localState, game.id)
               const active = selectedGame === game.id
               return (
@@ -245,20 +245,12 @@ export function ArcadePage() {
                     if (game.id !== 'reflex') stopReflex()
                     setSelectedGame(game.id)
                   }}
-                  className="flex w-full cursor-pointer items-baseline gap-4 px-3 py-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0671A4]"
+                  className="flex w-full cursor-pointer items-center justify-between gap-4 px-3 py-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0671A4]"
                   style={{
                     borderBottom: `1px solid ${PRIMARY.a15}`,
                     background: active ? 'rgba(255, 255, 255, 0.52)' : 'transparent',
                   }}
                 >
-                  <span
-                    className="w-6 shrink-0 tabular-nums text-xs font-medium"
-                    style={{ color: active ? COLOR.primary : COLOR.muted }}
-                    aria-hidden="true"
-                  >
-                    {String(idx + 1).padStart(2, '0')}
-                  </span>
-
                   <div className="min-w-0 flex-1">
                     <span
                       className="block truncate text-lg font-normal transition-colors"
@@ -372,17 +364,31 @@ export function ArcadePage() {
               role="status"
               aria-live="polite"
               aria-atomic="true"
-              className="mt-5 flex items-center justify-between rounded-xl px-4 py-2.5 text-xs"
+              className="mt-5 flex items-center justify-between gap-3 rounded-xl px-4 py-2.5 text-xs"
               style={{ background: PRIMARY.a08, color: COLOR.primary }}
             >
-              <span className="font-medium">
-                {reflexPhase === 'waiting' && `Round ${reflexTimes.length + 1} / ${REFLEX_ROUNDS} — wait for a pedestal to light up`}
-                {reflexPhase === 'lit' && `Hit #${litRank} now! (or press ${litRank})`}
-                {reflexPhase === 'early' && 'Too early — wait for the flash'}
-                {reflexPhase === 'done' && reflexAverage !== null && `Finished! Average reaction: ${reflexAverage} ms`}
-              </span>
+              <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-1" aria-hidden="true">
+                  {Array.from({ length: REFLEX_ROUNDS }, (_, i) => (
+                    <span
+                      key={i}
+                      className="h-1.5 w-1.5 rounded-full transition-colors"
+                      style={{ background: i < reflexTimes.length ? COLOR.primary : PRIMARY.a25 }}
+                    />
+                  ))}
+                </div>
+                <span className="font-medium">
+                  {reflexPhase === 'waiting' && `Round ${reflexTimes.length + 1} / ${REFLEX_ROUNDS} — wait for the flash`}
+                  {reflexPhase === 'lit' && `Hit #${litRank} now! (or press ${litRank})`}
+                  {reflexPhase === 'early' && 'Too early — wait for the flash'}
+                  {reflexPhase === 'done' && reflexAverage !== null && `Finished! Average: ${reflexAverage} ms`}
+                </span>
+              </div>
               {lastHitMs !== null && reflexPhase !== 'done' && (
-                <span className="tabular-nums font-semibold tabular-nums">{lastHitMs} ms</span>
+                <span className="shrink-0 tabular-nums font-semibold">
+                  {lastHitMs < 220 ? 'Lightning · ' : lastHitMs < 320 ? 'Sharp · ' : ''}
+                  {lastHitMs} ms
+                </span>
               )}
             </div>
           )}

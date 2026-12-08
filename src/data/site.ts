@@ -10,6 +10,8 @@ export const SITE = {
   privacy: '/privacy.html',
   allProjects: '/projects/',
   anime: '/anime',
+  support: '/support',
+  buyMeACoffee: 'https://buymeacoffee.com/adiprathapa',
 } as const
 
 export interface NavLink {
@@ -31,5 +33,6 @@ export const resourceLinks: NavLink[] = [
   { label: 'All projects', href: SITE.allProjects },
   { label: 'Anime', href: SITE.anime },
   { label: 'Calendar', href: SITE.calendar },
+  { label: 'Support', href: SITE.support },
   { label: 'Privacy', href: SITE.privacy },
 ]

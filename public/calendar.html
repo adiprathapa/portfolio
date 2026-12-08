@@ -38,7 +38,7 @@
         --muted: #94A3B8;
         --border: #E2E8F0;
         --surface: #EFF3F8;
-        --bg: #F5F7FA;
+        --bg: #E4EFF5;
         --footer-border: #1E3448;
       }
 
@@ -91,7 +91,7 @@
       }
 
       .top-nav-inner {
-        max-width: 82rem;
+        max-width: 80rem;
         margin: 0 auto;
         padding: 0 1.5rem;
         display: flex;
@@ -314,7 +314,13 @@
 
       /* Page */
       .page {
-        padding: 32px 1.5rem 40px;
+        width: 100%;
+        max-width: 80rem;
+        margin: 0 auto;
+        padding: 2.5rem 1.5rem 4rem;
+        display: flex;
+        flex-direction: column;
+        row-gap: 2rem;
         flex: 1;
       }
 
@@ -322,15 +328,14 @@
         display: flex;
         flex-direction: column;
         align-items: flex-start;
-        gap: 10px;
-        margin-bottom: 32px;
-        padding-left: 190px;
+        gap: 0.75rem;
+        max-width: 48rem;
       }
 
       h1.page-title {
-        font-size: clamp(1.4rem, 2.2vw, 1.85rem);
+        font-size: clamp(2.25rem, 3vw + 1rem, 3.75rem);
         font-weight: 400;
-        line-height: 1.2;
+        line-height: 1.1;
         background: linear-gradient(135deg, var(--primary) 0%, #1a9fd4 100%);
         -webkit-background-clip: text;
         -webkit-text-fill-color: transparent;
@@ -338,9 +343,8 @@
       }
 
       .cal-container {
-        width: 80%;
-        margin: 0 auto;
-        height: clamp(680px, calc(100vh - 12rem), 820px);
+        width: 100%;
+        height: clamp(680px, calc(100vh - 14rem), 820px);
         min-height: 600px;
       }
 
@@ -364,95 +368,12 @@
         to { transform: rotate(360deg); }
       }
 
-
-      /* Footer */
-      .site-footer {
-        padding: 0 12px 12px 12px;
-      }
-
-      .footer-inner {
-        max-width: 100%;
-        margin: 0 auto;
-        padding: 4rem 3.5rem;
-        background: #1a1a1a;
-        border-radius: 24px;
-      }
-
-      .footer-grid {
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        gap: 2rem;
-      }
-
-      .footer-brand {
-        grid-column: span 1;
-      }
-
-      .footer-brand .brand-logo {
-        font-family: 'Poppins', sans-serif;
-        font-weight: 700;
-        font-size: 1.5rem;
-        color: var(--primary);
-        margin-bottom: 0.75rem;
-      }
-
-      .footer-col h4 {
-        color: var(--primary);
-        font-size: 1.125rem;
-        font-weight: 400;
-        margin-bottom: 1rem;
-      }
-
-      .footer-col ul {
-        list-style: none;
-        padding: 0;
-        margin: 0;
-      }
-
-      .footer-col ul li {
-        margin-bottom: 0.625rem;
-      }
-
-      .footer-col ul a {
-        color: #FFFFFF;
-        text-decoration: none;
-        font-size: 1.125rem;
-        transition: opacity 0.2s;
-        display: inline-flex;
-        align-items: center;
-        gap: 0.5rem;
-      }
-
-      .footer-col ul a:hover {
-        opacity: 0.8;
-      }
-
-      .footer-col ul a svg {
-        width: 1.5rem;
-        height: 1.5rem;
-      }
-
-      .footer-bottom {
-        border-top: 1px solid rgba(255,255,255,0.15);
-        margin-top: 3.5rem;
-        padding-top: 1.5rem;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 0.5rem;
-        font-size: 1.125rem;
-        color: #FFFFFF;
-      }
-
       @media (max-width: 1024px) {
         .nav-links, .nav-right {
           display: none !important;
         }
         .mobile-toggle {
           display: flex;
-        }
-        .toolbar {
-          padding-left: 1.5rem;
         }
 
         .top-nav {
@@ -462,91 +383,19 @@
           box-shadow: none;
           border-bottom: 1px solid rgba(6, 113, 164, 0.1);
         }
-
-        .cal-container {
-          width: 100%;
-        }
-
-        .footer-inner {
-          padding: 2rem 1.5rem;
-        }
-
-        .footer-grid {
-          grid-template-columns: repeat(3, 1fr);
-          gap: 1rem;
-        }
-
-        .footer-brand {
-          grid-column: span 3;
-        }
-
-        .footer-brand .brand-logo {
-          font-size: 1.125rem;
-          margin-bottom: 0.5rem;
-        }
-
-        .footer-col h4 {
-          font-size: 0.875rem;
-          margin-bottom: 0.5rem;
-        }
-
-        .footer-col ul li {
-          margin-bottom: 0.375rem;
-        }
-
-        .footer-col ul a {
-          font-size: 0.875rem;
-        }
-
-        .footer-col ul a svg {
-          width: 1.25rem;
-          height: 1.25rem;
-        }
-
-        .footer-bottom {
-          margin-top: 2rem;
-          padding-top: 1rem;
-          font-size: 0.875rem;
-          flex-direction: column;
-          text-align: center;
-        }
       }
 
       @media (min-width: 1025px) {
         .page {
           min-height: calc(100vh - 4rem);
-          padding: clamp(24px, 4vh, 48px) clamp(32px, 4vw, 64px);
-          display: flex;
-          flex-direction: column;
-          row-gap: 10vh;
-        }
-
-        .toolbar {
-          width: 100%;
-          max-width: 1080px;
-          margin-left: auto;
-          margin-right: auto;
-          padding-left: 0;
-          margin-bottom: 0;
-          flex-shrink: 0;
+          padding: 4rem 1.5rem 5rem;
+          row-gap: 2.5rem;
         }
 
         .cal-container {
-          width: 100%;
-          max-width: none;
-          height: calc(100vh - 4rem - clamp(24px, 4vh, 48px) * 2 - 10vh - 90px);
+          height: clamp(680px, calc(100vh - 16rem), 820px);
           min-height: 600px;
           flex-shrink: 0;
-        }
-
-        .cal-container iframe {
-          height: 100% !important;
-          min-height: 100% !important;
-        }
-
-        .cal-container > *:not(#cal-loader) {
-          height: 100% !important;
-          min-height: 100% !important;
         }
       }
     </style>
@@ -639,7 +488,9 @@
             <nav aria-label="Resources">
               <h4>Resources</h4>
               <a href="/projects/">All projects</a>
+              <a href="/anime">Anime</a>
               <a href="/calendar.html">Calendar</a>
+              <a href="/support">Support</a>
               <a href="/privacy.html">Privacy</a>
             </nav>
 

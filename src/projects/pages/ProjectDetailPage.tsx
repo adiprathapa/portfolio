@@ -45,10 +45,10 @@ export function ProjectDetailPage({ slug }: { slug: string }) {
 
   return (
     <article className="mx-auto max-w-7xl px-6">
+      <ProjectBreadcrumb title={project.title} backHref={backHref} />
+
       {/* Single centered column for the write-up; "More projects" below uses the full width. */}
       <div className="mx-auto max-w-4xl">
-        <ProjectBreadcrumb title={project.title} backHref={backHref} />
-
         <div
           className="relative mt-8 flex items-center justify-center overflow-hidden rounded-xl"
           style={{ backgroundColor: color, height: 'clamp(10rem, 22vw, 16rem)' }}

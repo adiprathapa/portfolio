@@ -311,7 +311,7 @@ export function AnimePage() {
   return (
     <div className="mx-auto max-w-7xl px-6">
       <motion.header
-        className="mt-6 flex flex-col gap-5 md:flex-row md:items-end md:justify-between lg:mt-10"
+        className="mt-10 flex flex-col gap-5 md:flex-row md:items-end md:justify-between lg:mt-16"
         variants={rise}
         initial={initial}
         animate="visible"
@@ -342,7 +342,7 @@ export function AnimePage() {
       </motion.ul>
 
       <section aria-labelledby="currently-heading" className="mt-20 lg:mt-24">
-        <h2 id="currently-heading" className="font-normal text-heading" style={{ fontSize: TEXT.h2 }}>
+        <h2 id="currently-heading" className="gradient-text font-normal" style={{ fontSize: TEXT.h2 }}>
           Currently watching and reading
         </h2>
         <motion.ul

@@ -52,7 +52,7 @@ export function About() {
   const orderRef = useRef(order)
   useEffect(() => { orderRef.current = order }, [order])
 
-  const throwFns = useRef(new Map<string, () => Promise<void>>())
+  const cardActions = useRef(new Map<string, { fling: () => Promise<void>; nudge: () => Promise<void> }>())
   const cycling = useRef(false)
 
   const [hasGrabbed, setHasGrabbed] = useState(false)
@@ -101,10 +101,13 @@ export function About() {
     setLastThrow({ speed, message: throwMessage(speed) })
   }, [])
 
-  const registerThrow = useCallback((id: string, fn: (() => Promise<void>) | null) => {
-    if (fn) throwFns.current.set(id, fn)
-    else throwFns.current.delete(id)
-  }, [])
+  const registerActions = useCallback(
+    (id: string, actions: { fling: () => Promise<void>; nudge: () => Promise<void> } | null) => {
+      if (actions) cardActions.current.set(id, actions)
+      else cardActions.current.delete(id)
+    },
+    [],
+  )
 
   const bringCardToTop = useCallback(async (targetIds: readonly string[]) => {
     if (cycling.current) return
@@ -116,14 +119,24 @@ export function About() {
       if (!targetIds.includes(id)) return false
       return wantNext ? pos > 0 : true
     })
-    if (targetIdx <= 0) return
+
+    if (targetIdx === 0 && topId) {
+      cycling.current = true
+      try {
+        await cardActions.current.get(topId)?.nudge()
+      } finally {
+        cycling.current = false
+      }
+      return
+    }
+    if (targetIdx < 0) return
 
     cycling.current = true
     setHasGrabbed(true)
     const idsToThrow = current.slice(0, targetIdx).map((cardIndex) => photoCards[cardIndex].id)
     try {
       for (let i = 0; i < idsToThrow.length; i++) {
-        const fn = throwFns.current.get(idsToThrow[i])
+        const fn = cardActions.current.get(idsToThrow[i])?.fling
         if (!fn) continue
         const p = fn()
         if (i < idsToThrow.length - 1) {
@@ -241,7 +254,7 @@ export function About() {
                 onGone={handleGone}
                 onGrab={handleGrab}
                 onThrowSpeed={handleThrowSpeed}
-                registerThrow={registerThrow}
+                registerActions={registerActions}
               />
             ))}
           </div>

@@ -88,10 +88,10 @@ interface ThrowableCardProps {
   onGone: (id: string) => void
   onGrab?: () => void
   onThrowSpeed?: (speed: number) => void
-  registerThrow?: (id: string, fn: (() => Promise<void>) | null) => void
+  registerActions?: (id: string, actions: { fling: () => Promise<void>; nudge: () => Promise<void> } | null) => void
 }
 
-export function ThrowableCard({ card, zIndex, imageLoaded, onGone, onGrab, onThrowSpeed, registerThrow }: ThrowableCardProps) {
+export function ThrowableCard({ card, zIndex, imageLoaded, onGone, onGrab, onThrowSpeed, registerActions }: ThrowableCardProps) {
   const controls = useAnimation()
   const cardRef = useRef<HTMLDivElement>(null)
   const sample = useRef<ThrowSample>(emptySample())
@@ -111,10 +111,19 @@ export function ThrowableCard({ card, zIndex, imageLoaded, onGone, onGrab, onThr
     await controls.start({ opacity: 1, scale: 1, transition: { duration: 0.2, ease: 'easeOut' } })
   }, [controls, card.id, onGone, rotation])
 
+  const nudge = useCallback(async () => {
+    await controls.start({
+      y: [0, -14, 0],
+      scale: [1, 1.045, 1],
+      rotate: [rotation, rotation - 3.5, rotation + 3, rotation],
+      transition: { duration: 0.42, ease: 'easeOut' },
+    })
+  }, [controls, rotation])
+
   useEffect(() => {
-    registerThrow?.(card.id, flingOff)
-    return () => registerThrow?.(card.id, null)
-  }, [card.id, flingOff, registerThrow])
+    registerActions?.(card.id, { fling: flingOff, nudge })
+    return () => registerActions?.(card.id, null)
+  }, [card.id, flingOff, nudge, registerActions])
 
   const startSampling = useCallback(() => {
     sample.current = emptySample()

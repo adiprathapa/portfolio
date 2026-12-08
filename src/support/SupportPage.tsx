@@ -131,7 +131,58 @@ function InteractiveCup({
       active: false, x: 146, y: 180, vx: 0, vy: 0, r: 3,
     })),
     speckOffset: new Float32Array(FOAM_SPECKS.length),
+    tiltSlope: 0,
+    targetTiltSlope: 0,
+    lastGamma: null as number | null,
+    lastBeta: null as number | null,
   })
+  const orientationHandlerRef = useRef<((e: DeviceOrientationEvent) => void) | null>(null)
+
+  const bindDeviceOrientation = () => {
+    if (orientationHandlerRef.current || typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) return
+    const onOrientation = (e: DeviceOrientationEvent) => {
+      if (e.gamma === null && e.beta === null) return
+      const sim = simRef.current
+      const gamma = e.gamma ?? 0
+      const beta = e.beta ?? 0
+      // Gravity tilt left/right: map -45°..45° to -34..34px across the mug width.
+      sim.targetTiltSlope = Math.max(-34, Math.min(34, (gamma / 45) * 34))
+
+      // Angular velocity from quick wrist tilts excites sloshing waves.
+      if (sim.lastGamma !== null) {
+        const dGamma = Math.max(-18, Math.min(18, gamma - sim.lastGamma))
+        const dBeta = sim.lastBeta !== null ? Math.max(-18, Math.min(18, beta - sim.lastBeta)) : 0
+        if (Math.abs(dGamma) > 0.6 || Math.abs(dBeta) > 0.8) {
+          for (let i = 0; i < COLS; i++) {
+            const t = i / (COLS - 1) - 0.5
+            sim.v[i] += t * dGamma * 0.42 + Math.sin(i * 0.4) * dBeta * 0.12
+          }
+        }
+      }
+      sim.lastGamma = gamma
+      sim.lastBeta = beta
+    }
+    orientationHandlerRef.current = onOrientation
+    window.addEventListener('deviceorientation', onOrientation, { passive: true })
+  }
+
+  // Auto-bind on devices that don't require an explicit iOS permission prompt, and clean up on unmount.
+  useEffect(() => {
+    if (!reduceMotion && typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
+      const DOE = DeviceOrientationEvent as typeof DeviceOrientationEvent & {
+        requestPermission?: () => Promise<'granted' | 'denied'>
+      }
+      if (typeof DOE.requestPermission !== 'function') {
+        bindDeviceOrientation()
+      }
+    }
+    return () => {
+      if (orientationHandlerRef.current) {
+        window.removeEventListener('deviceorientation', orientationHandlerRef.current)
+        orientationHandlerRef.current = null
+      }
+    }
+  }, [reduceMotion])
 
   // Update target liquid level & give a gentle slosh whenever cup count or drink changes.
   useEffect(() => {
@@ -200,8 +251,9 @@ function InteractiveCup({
       const sim = simRef.current
       const { h, v, backH, pointer, drops, speckOffset } = sim
 
-      // Ease overall liquid level smoothly.
+      // Ease overall liquid level and gravity tilt smoothly.
       sim.baseY += (sim.targetY - sim.baseY) * 0.09
+      sim.tiltSlope += (sim.targetTiltSlope - sim.tiltSlope) * 0.14
 
       // Subtle living ambient micro-swell.
       const ambientEdge = Math.sin(tick * 1.15) * 0.08
@@ -234,11 +286,12 @@ function InteractiveCup({
         pointer.vy *= 0.82
       }
 
-      // 1D coupled spring-mass surface integration.
+      // 1D coupled spring-mass surface integration (rest position follows phone gravity tilt).
       const stiffness = 0.028
       const damping = 0.945
       for (let i = 0; i < COLS; i++) {
-        const force = -stiffness * h[i]
+        const restH = (i / (COLS - 1) - 0.5) * sim.tiltSlope
+        const force = -stiffness * (h[i] - restH)
         v[i] = (v[i] + force) * damping
         h[i] += v[i]
         // Clamp extreme spikes inside the cup.
@@ -373,6 +426,18 @@ function InteractiveCup({
   }
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (!orientationHandlerRef.current && typeof window !== 'undefined' && 'DeviceOrientationEvent' in window) {
+      const DOE = DeviceOrientationEvent as typeof DeviceOrientationEvent & {
+        requestPermission?: () => Promise<'granted' | 'denied'>
+      }
+      if (typeof DOE.requestPermission === 'function') {
+        DOE.requestPermission().then((res) => {
+          if (res === 'granted') bindDeviceOrientation()
+        }).catch(() => {})
+      } else {
+        bindDeviceOrientation()
+      }
+    }
     const pt = projectToSvg(e.clientX, e.clientY)
     if (!reduceMotion && pt) {
       const sim = simRef.current

@@ -18,9 +18,9 @@ import { useInView } from '../hooks/useInView'
 import { useMediaQuery } from '../hooks/useMediaQuery'
 
 const HEADING_SIZE = 'clamp(2rem, 5vw, 4.5rem)'
-/** The tooltip zone extends above the heading so the pointer can reach it without dismissing. */
+/** The tooltip zone extends below the heading so the pointer can reach it without dismissing. */
 const ZONE_PAD = 40
-const ZONE_TOP_EXTRA = 170
+const ZONE_BOTTOM_EXTRA = 200
 
 /** Dismisses the tooltip once the pointer leaves the heading plus its popover, or when the page scrolls. */
 function useTooltipDismiss(active: boolean, headingRef: React.RefObject<HTMLElement | null>, dismiss: () => void) {
@@ -32,8 +32,8 @@ function useTooltipDismiss(active: boolean, headingRef: React.RefObject<HTMLElem
       const inZone =
         e.clientX >= rect.left - ZONE_PAD &&
         e.clientX <= rect.right + ZONE_PAD &&
-        e.clientY >= rect.top - ZONE_TOP_EXTRA &&
-        e.clientY <= rect.bottom + ZONE_PAD
+        e.clientY >= rect.top - ZONE_PAD &&
+        e.clientY <= rect.bottom + ZONE_BOTTOM_EXTRA
       if (!inZone) dismiss()
     }
     const onScroll = () => dismiss()
@@ -144,75 +144,83 @@ export function Hero() {
             </AnimatePresence>
           </motion.div>
 
-          <motion.p
-            variants={heroChild}
-            className="mx-auto mb-6 max-w-md text-black md:mx-0"
+          <div
             style={{
-              // Pull the subtitle into the h1's reserved second line, scaled to
-              // the heading so tall scripts (Telugu) still clear it on tablets.
-              // Keep this constant on hover so the heading never shifts under the cursor.
-              marginTop: isMobile ? '-20px' : `calc(-0.75 * ${HEADING_SIZE} - 24px)`,
-              fontSize: TEXT.body,
+              // Slide the subtitle + CTA down with transform (not margin) so the
+              // centered hero flex layout never shifts the heading under the cursor.
+              transform: !isMobile && tooltipActive ? 'translateY(108px)' : 'translateY(0px)',
+              transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >
-            I'm a Computer Science student at Cornell University minoring in AI, building graph ML and full stack systems.
-          </motion.p>
-
-          <motion.div
-            variants={heroChild}
-            className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 md:justify-start"
-          >
-            <a
-              href="#projects"
-              onClick={(e) => {
-                e.preventDefault()
-                announceHomeSectionNavigation('#projects')
-                scrollToSection('#projects')
-                const target = document.getElementById('projects-intro') ?? document.getElementById('projects')
-                target?.focus({ preventScroll: true })
-                posthog?.capture('hero_projects_cta_clicked')
+            <motion.p
+              variants={heroChild}
+              className="mx-auto mb-6 max-w-md text-black md:mx-0"
+              style={{
+                // Pull the subtitle into the h1's reserved second line, scaled to
+                // the heading so tall scripts (Telugu) still clear it on tablets.
+                marginTop: isMobile ? '-20px' : `calc(-0.75 * ${HEADING_SIZE} - 24px)`,
+                fontSize: TEXT.body,
               }}
-              className="group inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-medium transition-colors sm:px-5 sm:py-2.5 sm:text-sm md:text-[15px]"
-              style={{ backgroundColor: COLOR.primary, color: COLOR.white }}
-              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#055a84' }}
-              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = COLOR.primary }}
             >
-              <span>View projects</span>
-              <ArrowIcon size={14} />
-            </a>
+              I'm a Computer Science student at Cornell University minoring in AI, building graph ML and full stack systems.
+            </motion.p>
 
-            {[
-              { href: SITE.github, label: 'GitHub', icon: <GithubIcon size={17} />, external: true },
-              { href: SITE.linkedin, label: 'LinkedIn', icon: <LinkedInIcon size={17} />, external: true },
-              { href: `mailto:${SITE.email}`, label: 'Email', icon: <MailIcon size={17} />, external: false },
-            ].map((item) => (
+            <motion.div
+              variants={heroChild}
+              className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 md:justify-start"
+            >
               <a
-                key={item.label}
-                href={item.href}
-                aria-label={item.label}
-                title={item.label}
-                {...(item.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl transition-colors sm:h-10 sm:w-10"
-                style={{
-                  backgroundColor: 'rgba(255, 255, 255, 0.55)',
-                  color: COLOR.primary,
-                  border: `1.5px solid ${PRIMARY.a25}`,
-                  backdropFilter: 'blur(8px)',
+                href="#projects"
+                onClick={(e) => {
+                  e.preventDefault()
+                  announceHomeSectionNavigation('#projects')
+                  scrollToSection('#projects')
+                  const target = document.getElementById('projects-intro') ?? document.getElementById('projects')
+                  target?.focus({ preventScroll: true })
+                  posthog?.capture('hero_projects_cta_clicked')
                 }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.85)'
-                  e.currentTarget.style.borderColor = COLOR.primary
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.55)'
-                  e.currentTarget.style.borderColor = PRIMARY.a25
-                }}
-                onClick={() => posthog?.capture('hero_social_clicked', { network: item.label.toLowerCase() })}
+                className="group inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-xl px-3.5 py-2 text-[13px] font-medium transition-colors sm:px-5 sm:py-2.5 sm:text-sm md:text-[15px]"
+                style={{ backgroundColor: COLOR.primary, color: COLOR.white }}
+                onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#055a84' }}
+                onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = COLOR.primary }}
               >
-                {item.icon}
+                <span>View projects</span>
+                <ArrowIcon size={14} />
               </a>
-            ))}
-          </motion.div>
+
+              {[
+                { href: SITE.github, label: 'GitHub', icon: <GithubIcon size={17} />, external: true },
+                { href: SITE.linkedin, label: 'LinkedIn', icon: <LinkedInIcon size={17} />, external: true },
+                { href: `mailto:${SITE.email}`, label: 'Email', icon: <MailIcon size={17} />, external: false },
+              ].map((item) => (
+                <a
+                  key={item.label}
+                  href={item.href}
+                  aria-label={item.label}
+                  title={item.label}
+                  {...(item.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl transition-colors sm:h-10 sm:w-10"
+                  style={{
+                    backgroundColor: 'rgba(255, 255, 255, 0.55)',
+                    color: COLOR.primary,
+                    border: `1.5px solid ${PRIMARY.a25}`,
+                    backdropFilter: 'blur(8px)',
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.85)'
+                    e.currentTarget.style.borderColor = COLOR.primary
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = 'rgba(255, 255, 255, 0.55)'
+                    e.currentTarget.style.borderColor = PRIMARY.a25
+                  }}
+                  onClick={() => posthog?.capture('hero_social_clicked', { network: item.label.toLowerCase() })}
+                >
+                  {item.icon}
+                </a>
+              ))}
+            </motion.div>
+          </div>
         </div>
 
         <motion.div variants={heroChild} className="shrink-0">

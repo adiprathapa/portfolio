@@ -214,7 +214,6 @@ function ClipPreview({ src, active, warm, onTurnDone }: { src: string; active: b
 interface AnimeCardProps {
   entry: AnimeEntry
   eager?: boolean
-  badge?: string
   mode: PreviewMode
   focused: boolean
   warm: boolean
@@ -222,7 +221,7 @@ interface AnimeCardProps {
   register: (key: string, el: HTMLElement | null) => void
 }
 
-function AnimeCard({ entry, eager = false, badge, mode, focused, warm, onTurnDone, register }: AnimeCardProps) {
+function AnimeCard({ entry, eager = false, mode, focused, warm, onTurnDone, register }: AnimeCardProps) {
   const [hovered, setHovered] = useState(false)
   const tabVisible = useTabVisible()
   const clip = mode ? entry.clip : undefined
@@ -241,14 +240,6 @@ function AnimeCard({ entry, eager = false, badge, mode, focused, warm, onTurnDon
       >
         <Cover entry={entry} eager={eager} />
         {clip && <ClipPreview src={clip} active={active} warm={warm} onTurnDone={focused ? onTurnDone : undefined} />}
-        {badge && (
-          <span
-            className="absolute left-2.5 top-2.5 rounded-full px-2.5 py-1 text-xs font-medium"
-            style={{ background: 'rgba(255,255,255,0.92)', color: COLOR.primary, boxShadow: SHADOW.button }}
-          >
-            {badge}
-          </span>
-        )}
       </div>
       <h3
         className="mt-3 font-heading font-medium text-heading transition-colors duration-200 group-hover:text-primary"
@@ -354,7 +345,7 @@ export function AnimePage() {
         >
           {currentlyEnjoying.map((entry, i) => (
             <motion.li key={entry.title} variants={rise} style={zigzag ? zigzagCell(i) : undefined}>
-              <AnimeCard {...cardProps(entry)} badge={entry.status} />
+              <AnimeCard {...cardProps(entry)} />
             </motion.li>
           ))}
         </motion.ul>

@@ -6,13 +6,14 @@ import { Experience } from './Experience'
 import { Education } from './Education'
 import { featuredProjects, type Project } from '../data/projects'
 
-const ProjectsGame = lazy(() => import('./ProjectsGame').then((m) => ({ default: m.ProjectsGame })))
+const preloadProjectsGame = () => import('./ProjectsGame')
+const ProjectsGame = lazy(() => preloadProjectsGame().then((m) => ({ default: m.ProjectsGame })))
 import { HOME_SECTION_NAVIGATION_EVENT } from '../lib/homeSectionNavigation'
 import { stackCardY } from '../lib/projectStack'
 import { posthog } from '../lib/analytics'
 import { warmDocument } from '../lib/prefetch'
 import { clamp, rootFontSize } from '../lib/math'
-import { COLOR, DESKTOP_BP, SURFACE } from '../lib/theme'
+import { COLOR, DESKTOP_BP, PRIMARY, SURFACE } from '../lib/theme'
 import { useIsMobile } from '../hooks/useMediaQuery'
 
 const cardCount = featuredProjects.length
@@ -207,6 +208,26 @@ export function Projects() {
         {/* Phase 2 wrapper: scrolls cards + Experience up together after
             the card animation ends, keeping the 48px gap constant. */}
         <motion.div style={{ y: phase2Offset, position: 'relative', willChange: 'transform' }}>
+          <div
+            className="relative z-[4] mb-2 flex justify-end"
+            style={{ maxWidth: isMobile ? 'calc(100vw - var(--mobile-card-inset))' : 1280, marginLeft: 'auto', marginRight: 'auto' }}
+          >
+            <button
+              type="button"
+              onPointerDown={() => { void preloadProjectsGame() }}
+              onMouseEnter={() => { void preloadProjectsGame() }}
+              onClick={() => setPlayingPlatformer(true)}
+              className="flex min-h-[36px] shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-lg border-0 bg-transparent px-2 py-1.5 text-xs transition-opacity hover:opacity-75 lg:text-sm"
+              style={{ color: PRIMARY.a75 }}
+            >
+              <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-3.5 lg:size-4">
+                <path d="M3.5 14.5h5M11.5 11.5h5" />
+                <circle cx="6.5" cy="9" r="2" fill="currentColor" stroke="none" />
+                <path d="M14 5.5v6M14 5.5l3 1.5-3 1.5" />
+              </svg>
+              <span>Platformer</span>
+            </button>
+          </div>
           <div className="relative z-[3]" style={{ maxWidth: isMobile ? 'calc(100vw - var(--mobile-card-inset))' : 1280, marginLeft: 'auto', marginRight: 'auto', height: isMobile ? 'var(--project-stack-card-h)' : 500, overflow: 'visible' }}>
             {featuredProjects.map((project, i) => (
               <StackCard

@@ -151,6 +151,9 @@ export function GithubHeatmap() {
                 style={{
                   width: boardWidth,
                   maxWidth: '100%',
+                  minHeight: game.phase === 'over' ? 160 : undefined,
+                  display: game.phase === 'over' ? 'flex' : undefined,
+                  alignItems: game.phase === 'over' ? 'center' : undefined,
                   // The newest week sits on the right, so fade the oldest edge,
                   // and only when earlier weeks are actually cut off.
                   ...(game.phase === 'idle' ? { maskImage: fadeOldestEdge, WebkitMaskImage: fadeOldestEdge } : {}),
@@ -217,16 +220,16 @@ export function GithubHeatmap() {
                 )}
 
                 {game.phase === 'over' && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span style={{ color: COLOR.ink, fontWeight: 400, fontSize: 18 }}>
+                  <div className="absolute inset-0 flex flex-col items-center justify-center rounded-xl px-3 py-2 text-center">
+                    <span style={{ color: COLOR.ink, fontWeight: 500, fontSize: 17 }}>
                       {game.cleared ? 'You Win!' : 'Game Over'}
                     </span>
-                    <span style={{ color: COLOR.primary, fontWeight: 400, fontSize: 14, marginTop: 4 }}>
+                    <span style={{ color: COLOR.primary, fontWeight: 400, fontSize: 13, marginTop: 2 }}>
                       {game.score > 0 && game.score >= game.best ? `New Best Score: ${game.score}` : `Score: ${game.score}`}
                     </span>
-                    <div className="mt-3 flex items-center justify-center gap-2">
+                    <div className="mt-2.5 flex items-center justify-center gap-2">
                       <PillButton
-                        className="group px-4 py-2 text-[13px]"
+                        className="group px-3.5 py-1.5 text-[13px]"
                         onClick={(e) => { e.stopPropagation(); game.play() }}
                       >
                         <span className="inline-flex items-center gap-1.5">
@@ -236,7 +239,7 @@ export function GithubHeatmap() {
                       </PillButton>
                       <PillButton
                         variant="soft"
-                        className="px-4 py-2 text-[13px]"
+                        className="px-3.5 py-1.5 text-[13px]"
                         onClick={(e) => { e.stopPropagation(); game.exit() }}
                       >
                         Exit
@@ -245,7 +248,7 @@ export function GithubHeatmap() {
                     <a
                       href="/arcade?game=snake"
                       onClick={(e) => e.stopPropagation()}
-                      className="mt-2.5 text-xs underline decoration-[#0671A4]/40 underline-offset-2 transition-opacity hover:opacity-70"
+                      className="mt-2 text-xs underline decoration-[#0671A4]/40 underline-offset-2 transition-opacity hover:opacity-70"
                       style={{ color: COLOR.primary }}
                     >
                       View Arcade leaderboard

@@ -754,6 +754,29 @@ h1, h2, h3, h4, h5, h6 {
     line-height: 1.45;
   }
 
+  .video-footer__bottom {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "logo btn" "copy copy";
+    row-gap: 0.6rem;
+    margin-top: 2rem;
+    font-size: 0.78rem;
+  }
+
+  .video-footer__bottom strong,
+  .video-footer__bottom-logo {
+    font-size: 1.05rem;
+    justify-self: start;
+  }
+
+  .video-footer__bottom button {
+    justify-self: end;
+    font-size: 0.82rem;
+  }
+
+  .video-footer__bottom span {
+    color: rgba(255, 255, 255, 0.72);
+  }
+
 }
 
 /* Mobile navbar: always visible, solid background matching surface */

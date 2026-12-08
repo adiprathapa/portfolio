@@ -58,10 +58,11 @@ const SCORE_BOUNDS: Record<GameId, [number, number]> = {
   reflex: [80, 5_000],
 }
 const MAX_ENTRIES = 25
-const MAX_BODY_BYTES = 512
+const MAX_BODY_BYTES = 768
 const RL_PER_MIN = 12
 const RL_PER_HOUR = 45
 const MAX_TAGS_PER_IP_HOUR = 3
+const OWNERS_KEY = 'arcade:v1:owners'
 const BLOCKED_TAGS = new Set(['ASS', 'CUM', 'FAG', 'FUK', 'KYS', 'NIG', 'SEX', 'TIT', 'WTF'])
 
 function redisConfig() {
@@ -104,6 +105,30 @@ function hashedClientIp(req: ReqLike): string {
   const forwarded = getHeader(req, 'x-forwarded-for').split(',')[0]?.trim()
   const ip = forwarded || getHeader(req, 'x-real-ip') || 'unknown'
   return createHash('sha256').update(`arcade-rl:${ip}`).digest('hex').slice(0, 16)
+}
+
+function hashPlayerToken(token: string): string {
+  return createHash('sha256').update(`arcade-owner:${token}`).digest('hex').slice(0, 24)
+}
+
+function sanitizeToken(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (trimmed.length < 12 || trimmed.length > 96) return null
+  return /^[A-Za-z0-9_-]+$/.test(trimmed) ? trimmed : null
+}
+
+async function claimOrVerifyTag(initials: string, tokenHash: string): Promise<'ok' | 'taken'> {
+  const [existingOwner] = await redisPipeline([['HGET', OWNERS_KEY, initials]])
+  if (typeof existingOwner === 'string' && existingOwner.length > 0) {
+    return existingOwner === tokenHash ? 'ok' : 'taken'
+  }
+  const [claimed, ownerAfter] = await redisPipeline([
+    ['HSETNX', OWNERS_KEY, initials, tokenHash],
+    ['HGET', OWNERS_KEY, initials],
+  ])
+  if (Number(claimed) === 1 || ownerAfter === tokenHash) return 'ok'
+  return 'taken'
 }
 
 async function redisPipeline(commands: (string | number)[][]): Promise<unknown[]> {
@@ -206,7 +231,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
       return
     }
 
-    let body: { game?: string; initials?: string; score?: number; meta?: string }
+    let body: { action?: string; game?: string; initials?: string; score?: number; meta?: string; token?: string }
     try {
       if (typeof req.body === 'string') {
         if (req.body.length > MAX_BODY_BYTES) {
@@ -226,6 +251,38 @@ export default async function handler(req: ReqLike, res: ResLike) {
       }
     } catch {
       res.status(400).json({ error: 'Malformed JSON' })
+      return
+    }
+
+    const token = sanitizeToken(body?.token)
+    if (!token) {
+      res.status(400).json({ error: 'Missing player token' })
+      return
+    }
+    const tokenHash = hashPlayerToken(token)
+
+    // Dedicated tag-claim endpoint: enforces globally unique player names before saving.
+    if (body.action === 'claim') {
+      const cleaned = (body.initials ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3)
+      if (!cleaned) {
+        res.status(400).json({ error: 'Enter 1–3 letters or numbers.' })
+        return
+      }
+      if (BLOCKED_TAGS.has(cleaned)) {
+        res.status(400).json({ error: 'That tag is not allowed.' })
+        return
+      }
+      const limitError = await checkRateLimits(hashedClientIp(req), cleaned)
+      if (limitError) {
+        res.status(429).json({ error: limitError })
+        return
+      }
+      const status = await claimOrVerifyTag(cleaned, tokenHash)
+      if (status === 'taken') {
+        res.status(409).json({ error: `"${cleaned}" is already taken.`, taken: true })
+        return
+      }
+      res.status(200).json({ mode: 'global', ok: true, initials: cleaned })
       return
     }
 
@@ -250,6 +307,13 @@ export default async function handler(req: ReqLike, res: ResLike) {
     const limitError = await checkRateLimits(hashedClientIp(req), initials)
     if (limitError) {
       res.status(429).json({ error: limitError })
+      return
+    }
+
+    // Enforce tag ownership so nobody can overwrite another player's scores or reuse their name.
+    const ownerStatus = await claimOrVerifyTag(initials, tokenHash)
+    if (ownerStatus === 'taken') {
+      res.status(409).json({ error: `"${initials}" is already taken.`, taken: true })
       return
     }
 

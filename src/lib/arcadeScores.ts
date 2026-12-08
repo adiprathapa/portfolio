@@ -28,6 +28,23 @@ export interface GameConfig {
 }
 
 const STORAGE_KEY = 'adi-portfolio-arcade-v1'
+const TOKEN_STORAGE_KEY = 'adi-portfolio-arcade-token-v1'
+
+export function getOrCreatePlayerToken(): string {
+  if (typeof window === 'undefined') return 'ssr-player-token'
+  try {
+    const existing = window.localStorage.getItem(TOKEN_STORAGE_KEY)
+    if (existing && existing.length >= 12) return existing
+    const created =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, created)
+    return created
+  } catch {
+    return `ephemeral-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  }
+}
 
 export function formatMemoryDuration(ms: number): string {
   const secs = Math.max(0, ms) / 1000
@@ -157,6 +174,42 @@ export function saveArcadeInitials(initials: string): LocalArcadeState {
   return next
 }
 
+export interface ClaimInitialsResult {
+  ok: boolean
+  state: LocalArcadeState
+  error?: string
+}
+
+/**
+ * Verifies & claims a globally unique 3-letter tag for this browser's player token.
+ * Rejects tags already owned by another player so no one can take their name or overwrite their scores.
+ */
+export async function claimArcadeInitials(rawInitials: string): Promise<ClaimInitialsResult> {
+  const current = readArcadeState()
+  const clean = sanitizeInitials(rawInitials)
+  if (typeof window === 'undefined' || typeof fetch !== 'function') {
+    return { ok: true, state: saveArcadeInitials(clean) }
+  }
+  try {
+    const res = await fetch('/api/leaderboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'claim',
+        initials: clean,
+        token: getOrCreatePlayerToken(),
+      }),
+    })
+    if (res.status === 409 || res.status === 400 || res.status === 429) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string }
+      return { ok: false, state: current, error: data.error || `"${clean}" is already taken.` }
+    }
+    return { ok: true, state: saveArcadeInitials(clean) }
+  } catch {
+    return { ok: true, state: saveArcadeInitials(clean) }
+  }
+}
+
 export function sortLeaderboard(game: ArcadeGameId, entries: LeaderboardEntry[]): LeaderboardEntry[] {
   const higher = GAME_BY_ID[game].higherIsBetter
   return [...entries].sort((a, b) => (higher ? b.score - a.score : a.score - b.score))
@@ -209,7 +262,13 @@ export function recordArcadeScore(game: ArcadeGameId, score: number, meta?: stri
     void fetch('/api/leaderboard', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ game, initials: entry.initials, score: entry.score, meta }),
+      body: JSON.stringify({
+        game,
+        initials: entry.initials,
+        score: entry.score,
+        meta,
+        token: getOrCreatePlayerToken(),
+      }),
       keepalive: true,
     }).catch(() => {
       // Global leaderboard is optional; local persistence already succeeded.

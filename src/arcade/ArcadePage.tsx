@@ -5,11 +5,11 @@ import { goToHomeSection } from '../lib/homeSectionNavigation'
 import {
   ARCADE_GAMES,
   GAME_BY_ID,
+  claimArcadeInitials,
   fetchGlobalLeaderboard,
   getPersonalBest,
   readArcadeState,
   recordArcadeScore,
-  saveArcadeInitials,
   sortLeaderboard,
   type ArcadeGameId,
   type LeaderboardEntry,
@@ -41,6 +41,8 @@ export function ArcadePage() {
   const [localState, setLocalState] = useState<LocalArcadeState>(() => readArcadeState())
   const [initialsInput, setInitialsInput] = useState(() => readArcadeState().initials)
   const [editingTag, setEditingTag] = useState(false)
+  const [savingTag, setSavingTag] = useState(false)
+  const [tagError, setTagError] = useState<string | null>(null)
   const [remoteMode, setRemoteMode] = useState<'global' | 'local'>('local')
   const [remoteEntries, setRemoteEntries] = useState<Record<ArcadeGameId, LeaderboardEntry[]>>({
     snake: [],
@@ -194,10 +196,27 @@ export function ArcadePage() {
     return sortLeaderboard(selectedGame, [...byPlayer.values()])
   }, [activeConfig.higherIsBetter, localState.entries, remoteEntries, remoteMode, selectedGame])
 
-  const commitInitials = () => {
-    const updated = saveArcadeInitials(initialsInput)
-    setLocalState(updated)
-    setInitialsInput(updated.initials)
+  const commitInitials = async () => {
+    if (savingTag) return
+    const cleaned = initialsInput.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'YOU'
+    if (cleaned === localState.initials) {
+      setInitialsInput(localState.initials)
+      setTagError(null)
+      setEditingTag(false)
+      return
+    }
+    setSavingTag(true)
+    setTagError(null)
+    const result = await claimArcadeInitials(cleaned)
+    setSavingTag(false)
+    setLocalState(result.state)
+    if (!result.ok) {
+      setInitialsInput(result.state.initials)
+      setTagError(result.error ?? `"${cleaned}" is already taken.`)
+      setEditingTag(false)
+      return
+    }
+    setInitialsInput(result.state.initials)
     setEditingTag(false)
   }
 
@@ -301,10 +320,14 @@ export function ArcadePage() {
                       autoFocus
                       type="text"
                       maxLength={3}
+                      disabled={savingTag}
                       aria-label="3-letter player tag"
                       value={initialsInput}
-                      onChange={(e) => setInitialsInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                      onBlur={commitInitials}
+                      onChange={(e) => {
+                        setTagError(null)
+                        setInitialsInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                      }}
+                      onBlur={() => { void commitInitials() }}
                       className="w-12 border-b bg-transparent text-center tabular-nums text-xs font-semibold uppercase tracking-widest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0671A4]"
                       style={{ color: COLOR.primary, borderColor: COLOR.primary }}
                     />
@@ -312,7 +335,10 @@ export function ArcadePage() {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setEditingTag(true)}
+                    onClick={() => {
+                      setTagError(null)
+                      setEditingTag(true)
+                    }}
                     aria-label={`Edit 3-letter player tag, currently ${localState.initials}`}
                     className="cursor-pointer border-b border-dashed tabular-nums font-semibold tracking-widest transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0671A4]"
                     style={{ color: COLOR.heading, borderColor: PRIMARY.a30 }}
@@ -320,6 +346,11 @@ export function ArcadePage() {
                   >
                     {localState.initials}
                   </button>
+                )}
+                {tagError && (
+                  <span role="alert" className="ml-1.5 text-xs font-medium" style={{ color: '#b91c1c' }}>
+                    {tagError}
+                  </span>
                 )}
               </div>
             </div>

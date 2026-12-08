@@ -1,5 +1,20 @@
 (function () {
   var STORAGE_KEY = 'adi-portfolio-arcade-v1';
+  var TOKEN_KEY = 'adi-portfolio-arcade-token-v1';
+
+  function getPlayerToken() {
+    try {
+      var existing = localStorage.getItem(TOKEN_KEY);
+      if (existing && existing.length >= 12) return existing;
+      var created = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
+        ? crypto.randomUUID()
+        : 'p-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2);
+      localStorage.setItem(TOKEN_KEY, created);
+      return created;
+    } catch (e) {
+      return 'ephemeral-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+    }
+  }
   var overlay = document.getElementById('runner-overlay');
   var canvas = document.getElementById('runner-canvas');
   if (!overlay || !canvas) return;
@@ -99,7 +114,13 @@
         fetch('/api/leaderboard', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ game: 'notfound', initials: initials, score: pts, meta: timeStr }),
+          body: JSON.stringify({
+            game: 'notfound',
+            initials: initials,
+            score: pts,
+            meta: timeStr,
+            token: getPlayerToken(),
+          }),
         }).catch(function () {});
       } else {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(st));

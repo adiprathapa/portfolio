@@ -6,6 +6,7 @@ export const SITE = {
   github: 'https://github.com/adiprathapa',
   githubUser: 'adiprathapa',
   linkedin: 'https://www.linkedin.com/in/adi-prathapa',
+  devpost: 'https://devpost.com/adiprathapa',
   calendar: '/calendar.html',
   privacy: '/privacy.html',
   allProjects: '/projects/',
@@ -35,10 +36,12 @@ export const navLinks: NavLink[] = [
   { label: 'Support', href: SITE.support },
 ]
 
+/** Footer Explore links (Contact has its own column). */
+export const footerExploreLinks: NavLink[] = sectionLinks.filter((link) => link.href !== '#contact')
+
 export const resourceLinks: NavLink[] = [
   { label: 'All projects', href: SITE.allProjects },
   { label: 'Anime', href: SITE.anime },
-  { label: 'Calendar', href: SITE.calendar },
   { label: 'Support', href: SITE.support },
   { label: 'Privacy', href: SITE.privacy },
 ]

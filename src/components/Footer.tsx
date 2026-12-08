@@ -2,7 +2,7 @@ import { useEffect, useState, type MouseEvent } from 'react'
 import { scrollToSection } from '../lib/scrollToSection'
 import { warmCalendarPage, warmDocument } from '../lib/prefetch'
 import { announceHomeSectionNavigation, goToHomeSection } from '../lib/homeSectionNavigation'
-import { resourceLinks, sectionLinks, SITE } from '../data/site'
+import { footerExploreLinks, resourceLinks, SITE } from '../data/site'
 
 const CLOCKS = [
   { city: 'Ithaca, NY', timeZone: 'America/New_York' },
@@ -126,7 +126,7 @@ export function Footer({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
           <div className="video-footer__columns">
             <nav aria-label="Footer navigation">
               <h3>Explore</h3>
-              {sectionLinks.map((link) => (
+              {footerExploreLinks.map((link) => (
                 <a key={link.href} href={isHome ? link.href : `/${link.href}`} onClick={handleSectionClick(link.href)}>
                   {link.label}
                 </a>
@@ -136,7 +136,7 @@ export function Footer({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
             <nav aria-label="Resources">
               <h3>Resources</h3>
               {resourceLinks.map((link) => {
-                const warm = link.href === SITE.calendar ? warmCalendarPage : () => warmDocument(link.href)
+                const warm = () => warmDocument(link.href)
                 return (
                   <a key={link.href} href={link.href} onMouseEnter={warm} onFocus={warm} onTouchStart={warm}>
                     {link.label}
@@ -148,8 +148,10 @@ export function Footer({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
             <div>
               <h3>Contact</h3>
               <a href={`mailto:${SITE.email}`}>Email</a>
+              <a href={SITE.calendar} onMouseEnter={warmCalendarPage} onFocus={warmCalendarPage} onTouchStart={warmCalendarPage}>Calendar</a>
               <a href={SITE.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn</a>
               <a href={SITE.github} target="_blank" rel="me noopener noreferrer">GitHub</a>
+              <a href={SITE.devpost} target="_blank" rel="noopener noreferrer">Devpost</a>
             </div>
           </div>
         </div>

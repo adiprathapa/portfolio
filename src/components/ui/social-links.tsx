@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { posthog } from '../../lib/analytics'
-import { CalendarIcon, GithubIcon, LinkedInIcon, MailIcon } from './icons'
+import { CalendarIcon, DevpostIcon, GithubIcon, LinkedInIcon, MailIcon } from './icons'
 import { SITE } from '../../data/site'
 
 interface SocialLink {
@@ -16,6 +16,7 @@ interface SocialLink {
 const LINKS: SocialLink[] = [
   { platform: 'github', href: SITE.github, label: 'GitHub profile', icon: <GithubIcon className="h-5 w-5" />, rel: 'me', external: true },
   { platform: 'linkedin', href: SITE.linkedin, label: 'LinkedIn profile', icon: <LinkedInIcon className="h-5 w-5" />, external: true },
+  { platform: 'devpost', href: SITE.devpost, label: 'Devpost profile', icon: <DevpostIcon className="h-5 w-5" />, external: true },
   { platform: 'email', href: `mailto:${SITE.email}`, label: 'Email Adi', icon: <MailIcon className="h-5 w-5" /> },
   { platform: 'calendar', href: SITE.calendar, label: 'Book a call', icon: <CalendarIcon className="h-5 w-5" /> },
 ]

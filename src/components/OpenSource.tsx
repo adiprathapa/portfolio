@@ -186,6 +186,8 @@ export function OpenSource() {
         background: SURFACE.page,
         paddingTop: 'clamp(2.5rem, 6vh, 5rem)',
         paddingBottom: 'clamp(7rem, 14vh, 11rem)',
+        contentVisibility: 'auto',
+        containIntrinsicSize: '1px 640px',
       }}
     >
       <div className="mx-auto max-w-3xl text-center">

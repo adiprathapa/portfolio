@@ -114,16 +114,25 @@
 
   var wasmSim = null;
   if (typeof WebAssembly !== 'undefined') {
-    fetch('/sim.wasm')
-      .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
-      .then(function (buf) { return buf ? WebAssembly.instantiate(buf) : null; })
+    var wasmPromise = typeof WebAssembly.instantiateStreaming === 'function'
+      ? WebAssembly.instantiateStreaming(fetch('/sim.wasm')).catch(function () {
+          return fetch('/sim.wasm')
+            .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
+            .then(function (buf) { return buf ? WebAssembly.instantiate(buf) : null; });
+        })
+      : fetch('/sim.wasm')
+          .then(function (r) { return r.ok ? r.arrayBuffer() : null; })
+          .then(function (buf) { return buf ? WebAssembly.instantiate(buf) : null; });
+    wasmPromise
       .then(function (res) {
         if (!res) return;
         var ex = res.instance.exports;
         wasmSim = {
           laneWave: ex.runner_lane_wave,
           fillTrack: ex.runner_fill_track,
+          stepParticles: ex.step_particles,
           trackYs: new Float32Array(ex.memory.buffer, ex.track_ys_ptr(), 160),
+          particles: new Float32Array(ex.memory.buffer, ex.particles_ptr(), 256 * 6),
         };
       })
       .catch(function () {});
@@ -566,13 +575,42 @@
       }
     }
 
-    // Update particles & popups
-    for (var pi = particles.length - 1; pi >= 0; pi--) {
-      var p = particles[pi];
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.life -= dt;
-      if (p.life <= 0) particles.splice(pi, 1);
+    // Update particles & popups (Rust/WASM zero-alloc integrator when loaded)
+    if (wasmSim && particles.length > 0 && particles.length <= 256) {
+      var pBuf = wasmSim.particles;
+      var pCount = particles.length;
+      for (var pw = 0; pw < pCount; pw++) {
+        var wp = particles[pw];
+        var off = pw * 6;
+        pBuf[off] = wp.x;
+        pBuf[off + 1] = wp.y;
+        pBuf[off + 2] = wp.vx;
+        pBuf[off + 3] = wp.vy;
+        pBuf[off + 4] = wp.life;
+        pBuf[off + 5] = pw;
+      }
+      var alive = wasmSim.stepParticles(pCount, dt, 0);
+      var nextParticles = [];
+      for (var pr = 0; pr < alive; pr++) {
+        var roff = pr * 6;
+        var orig = particles[pBuf[roff + 5] | 0];
+        if (!orig) continue;
+        orig.x = pBuf[roff];
+        orig.y = pBuf[roff + 1];
+        orig.vx = pBuf[roff + 2];
+        orig.vy = pBuf[roff + 3];
+        orig.life = pBuf[roff + 4];
+        nextParticles.push(orig);
+      }
+      particles = nextParticles;
+    } else {
+      for (var pi = particles.length - 1; pi >= 0; pi--) {
+        var p = particles[pi];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) particles.splice(pi, 1);
+      }
     }
     for (var fi = popups.length - 1; fi >= 0; fi--) {
       var pop = popups[fi];

@@ -366,15 +366,29 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
 
     initFramebuffers()
 
-    // --- Animation loop ---
+    // --- Animation loop (demand-driven: 0% idle CPU/GPU) ---
     let lastUpdateTime = Date.now()
     let animFrameId = 0
     let lastInteractionTime = 0
     let lastScrollTime = 0
     let hasRenderedSinceIdle = false
+    let cachedRect = canvas.getBoundingClientRect()
+    let needsResize = false
+
+    function scheduleFrame() {
+      if (!animFrameId && !document.hidden) {
+        lastUpdateTime = Date.now()
+        animFrameId = requestAnimationFrame(update)
+      }
+    }
 
     function update() {
-      if (resizeCanvas()) initFramebuffers()
+      animFrameId = 0
+      if (document.hidden) return
+      if (needsResize) {
+        needsResize = false
+        if (resizeCanvas()) initFramebuffers()
+      }
       const now = performance.now()
       const isScrolling = now - lastScrollTime < 120
       const shouldSimulate = !isScrolling && (pointer.moved || now - lastInteractionTime < 450)
@@ -385,19 +399,35 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
         step(dt)
         render()
         hasRenderedSinceIdle = false
+        animFrameId = requestAnimationFrame(update)
       } else if (!hasRenderedSinceIdle) {
         render()
         hasRenderedSinceIdle = true
+      } else if (isScrolling) {
+        animFrameId = requestAnimationFrame(update)
       }
-
-      animFrameId = requestAnimationFrame(update)
     }
-    animFrameId = requestAnimationFrame(update)
+    scheduleFrame()
+
+    function refreshRect() {
+      cachedRect = canvas.getBoundingClientRect()
+      needsResize = true
+      scheduleFrame()
+    }
+
+    function handleVisibility() {
+      if (document.hidden && animFrameId) {
+        cancelAnimationFrame(animFrameId)
+        animFrameId = 0
+      } else if (!document.hidden) {
+        scheduleFrame()
+      }
+    }
 
     // --- Event listeners ---
     function handleMouseMove(e: MouseEvent) {
       lastInteractionTime = performance.now()
-      const rect = canvas.getBoundingClientRect()
+      const rect = cachedRect
       const x = e.clientX - rect.left
       const y = e.clientY - rect.top
       if (x < 0 || x > rect.width || y < 0 || y > rect.height) {
@@ -414,6 +444,7 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
         pointer.prevTexcoordY = pointer.texcoordY
         pointer.deltaX = 0
         pointer.deltaY = 0
+        scheduleFrame()
         return
       }
       pointer.prevTexcoordX = pointer.texcoordX
@@ -423,13 +454,14 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
       pointer.deltaX = correctDeltaX(pointer.texcoordX - pointer.prevTexcoordX)
       pointer.deltaY = correctDeltaY(pointer.texcoordY - pointer.prevTexcoordY)
       pointer.moved = Math.abs(pointer.deltaX) > 0 || Math.abs(pointer.deltaY) > 0
+      scheduleFrame()
     }
 
     function handleTouchMove(e: TouchEvent) {
       lastInteractionTime = performance.now()
       const touch = e.touches[0]
       if (!touch) return
-      const rect = canvas.getBoundingClientRect()
+      const rect = cachedRect
       const x = touch.clientX - rect.left
       const y = touch.clientY - rect.top
       const posX = scaleByPixelRatio(x)
@@ -442,6 +474,7 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
         pointer.prevTexcoordY = pointer.texcoordY
         pointer.deltaX = 0
         pointer.deltaY = 0
+        scheduleFrame()
         return
       }
       pointer.prevTexcoordX = pointer.texcoordX
@@ -451,6 +484,7 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
       pointer.deltaX = correctDeltaX(pointer.texcoordX - pointer.prevTexcoordX)
       pointer.deltaY = correctDeltaY(pointer.texcoordY - pointer.prevTexcoordY)
       pointer.moved = Math.abs(pointer.deltaX) > 0 || Math.abs(pointer.deltaY) > 0
+      scheduleFrame()
     }
 
     function handleTouchEnd() {
@@ -459,9 +493,14 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
 
     function handleScroll() {
       lastScrollTime = performance.now()
+      cachedRect = canvas.getBoundingClientRect()
     }
 
-    window.addEventListener('mousemove', handleMouseMove)
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(refreshRect) : null
+    resizeObserver?.observe(canvas)
+    window.addEventListener('resize', refreshRect, { passive: true })
+    document.addEventListener('visibilitychange', handleVisibility)
+    window.addEventListener('mousemove', handleMouseMove, { passive: true })
     window.addEventListener('scroll', handleScroll, { passive: true })
     window.addEventListener('touchmove', handleTouchMove, { passive: true })
     window.addEventListener('touchend', handleTouchEnd)
@@ -800,13 +839,16 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
     }
 
     function scaleByPixelRatio(input: number) {
-      const pixelRatio = window.devicePixelRatio || 1
+      const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5)
       return Math.floor(input * pixelRatio)
     }
 
     // Cleanup
     return () => {
-      cancelAnimationFrame(animFrameId)
+      if (animFrameId) cancelAnimationFrame(animFrameId)
+      resizeObserver?.disconnect()
+      window.removeEventListener('resize', refreshRect)
+      document.removeEventListener('visibilitychange', handleVisibility)
       window.removeEventListener('mousemove', handleMouseMove)
       window.removeEventListener('scroll', handleScroll)
       window.removeEventListener('touchmove', handleTouchMove)

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowIcon } from '../components/ui/icons'
 import {
@@ -7,21 +7,25 @@ import {
   fetchGlobalLeaderboard,
   getPersonalBest,
   readArcadeState,
+  recordArcadeScore,
   saveArcadeInitials,
   sortLeaderboard,
   type ArcadeGameId,
   type LeaderboardEntry,
   type LocalArcadeState,
 } from '../lib/arcadeScores'
-import { COLOR, PRIMARY, TEXT } from '../lib/theme'
+import { COLOR, PRIMARY, SHADOW, TEXT } from '../lib/theme'
 
 const EASE = [0.22, 1, 0.36, 1] as const
+const REFLEX_ROUNDS = 5
 
 const PODIUM_SLOTS = [
-  { rank: 2, index: 1, height: 'h-24', accent: '#64748B', bg: 'rgba(255, 255, 255, 0.55)' },
-  { rank: 1, index: 0, height: 'h-32', accent: '#C98A1A', bg: 'rgba(255, 255, 255, 0.85)' },
-  { rank: 3, index: 2, height: 'h-20', accent: '#A46237', bg: 'rgba(255, 255, 255, 0.45)' },
+  { rank: 2, index: 1, height: 'h-28', accent: '#64748B', bg: 'rgba(228, 239, 245, 0.55)' },
+  { rank: 1, index: 0, height: 'h-36', accent: '#C98A1A', bg: 'rgba(255, 255, 255, 0.95)' },
+  { rank: 3, index: 2, height: 'h-24', accent: '#A46237', bg: 'rgba(228, 239, 245, 0.45)' },
 ] as const
+
+type ReflexPhase = 'idle' | 'waiting' | 'lit' | 'early' | 'done'
 
 function initialGameFromQuery(): ArcadeGameId {
   if (typeof window === 'undefined') return 'snake'
@@ -68,6 +72,11 @@ function GameMark({ id, active }: { id: ArcadeGameId; active: boolean }) {
           <path d="M13 3.5c2 0.8 3.2 2.2 3.8 4" opacity="0.6" />
         </svg>
       )}
+      {id === 'reflex' && (
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M11 2.5L5.5 11H10l-1 6.5L14.5 9H10l1-6.5Z" />
+        </svg>
+      )}
     </span>
   )
 }
@@ -84,7 +93,110 @@ export function ArcadePage() {
     memory: [],
     stickers: [],
     throw: [],
+    reflex: [],
   })
+
+  // Meta Podium Reflex game state (played directly on the 3 podium blocks).
+  const [reflexPhase, setReflexPhase] = useState<ReflexPhase>('idle')
+  const [litRank, setLitRank] = useState<number | null>(null)
+  const [reflexTimes, setReflexTimes] = useState<number[]>([])
+  const [lastHitMs, setLastHitMs] = useState<number | null>(null)
+  const litAtRef = useRef<number>(0)
+  const timerRef = useRef<number | undefined>(undefined)
+
+  const clearReflexTimer = useCallback(() => {
+    if (timerRef.current !== undefined) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = undefined
+    }
+  }, [])
+
+  const scheduleNextFlash = useCallback(() => {
+    clearReflexTimer()
+    setLitRank(null)
+    setReflexPhase('waiting')
+    const delay = 700 + Math.random() * 1400
+    timerRef.current = window.setTimeout(() => {
+      const ranks = [1, 2, 3]
+      const pick = ranks[Math.floor(Math.random() * ranks.length)]
+      setLitRank(pick)
+      litAtRef.current = performance.now()
+      setReflexPhase('lit')
+    }, delay)
+  }, [clearReflexTimer])
+
+  const startReflex = useCallback(() => {
+    setSelectedGame('reflex')
+    setReflexTimes([])
+    setLastHitMs(null)
+    scheduleNextFlash()
+  }, [scheduleNextFlash])
+
+  const stopReflex = useCallback(() => {
+    clearReflexTimer()
+    setReflexPhase('idle')
+    setLitRank(null)
+    setReflexTimes([])
+    setLastHitMs(null)
+  }, [clearReflexTimer])
+
+  useEffect(() => clearReflexTimer, [clearReflexTimer])
+
+  const refreshRemote = useCallback((game: ArcadeGameId) => {
+    fetchGlobalLeaderboard(game).then((res) => {
+      setRemoteMode(res.mode)
+      if (res.mode === 'global') {
+        setRemoteEntries((prev) => ({ ...prev, [game]: res.entries }))
+      }
+    })
+  }, [])
+
+  const handlePedestalHit = useCallback((rank: number) => {
+    if (reflexPhase === 'idle' || reflexPhase === 'done') {
+      if (selectedGame === 'reflex') startReflex()
+      return
+    }
+    if (reflexPhase === 'waiting') {
+      clearReflexTimer()
+      setReflexPhase('early')
+      timerRef.current = window.setTimeout(() => scheduleNextFlash(), 650)
+      return
+    }
+    if (reflexPhase === 'lit') {
+      if (rank !== litRank) return
+      const elapsed = Math.max(80, Math.round(performance.now() - litAtRef.current))
+      const nextTimes = [...reflexTimes, elapsed]
+      setLastHitMs(elapsed)
+      setReflexTimes(nextTimes)
+      setLitRank(null)
+
+      if (nextTimes.length >= REFLEX_ROUNDS) {
+        clearReflexTimer()
+        const avg = Math.round(nextTimes.reduce((a, b) => a + b, 0) / nextTimes.length)
+        setReflexPhase('done')
+        recordArcadeScore('reflex', avg)
+        setLocalState(readArcadeState())
+        window.setTimeout(() => refreshRemote('reflex'), 450)
+      } else {
+        scheduleNextFlash()
+      }
+    }
+  }, [clearReflexTimer, litRank, reflexPhase, reflexTimes, refreshRemote, scheduleNextFlash, selectedGame, startReflex])
+
+  // Keyboard shortcuts (1, 2, 3) while playing Podium Reflex.
+  useEffect(() => {
+    if (reflexPhase !== 'waiting' && reflexPhase !== 'lit') return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === '1' || e.key === '2' || e.key === '3') {
+        e.preventDefault()
+        handlePedestalHit(Number(e.key))
+      } else if (e.key === 'Escape') {
+        stopReflex()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [handlePedestalHit, reflexPhase, stopReflex])
 
   useEffect(() => {
     const refresh = () => setLocalState(readArcadeState())
@@ -116,7 +228,6 @@ export function ArcadePage() {
     const remote = remoteMode === 'global' ? (remoteEntries[selectedGame] ?? []) : []
     const mine = localState.entries.filter((e) => e.game === selectedGame)
     const higher = activeConfig.higherIsBetter
-    // Keep only each player's single best entry across global + local scores.
     const byPlayer = new Map<string, LeaderboardEntry>()
     for (const entry of [...remote, ...mine]) {
       const curr = byPlayer.get(entry.initials)
@@ -136,6 +247,9 @@ export function ArcadePage() {
 
   const restEntries = boardEntries.slice(3)
   const topScore = boardEntries[0]?.score ?? 1
+  const reflexActive = selectedGame === 'reflex' && reflexPhase !== 'idle'
+  const reflexAverage =
+    reflexTimes.length > 0 ? Math.round(reflexTimes.reduce((a, b) => a + b, 0) / reflexTimes.length) : null
 
   return (
     <div className="mx-auto min-h-[calc(100svh-4rem)] max-w-7xl px-6">
@@ -153,8 +267,8 @@ export function ArcadePage() {
         </p>
       </motion.header>
 
-      <div className="mt-12 grid grid-cols-1 gap-12 lg:mt-14 lg:grid-cols-12 lg:items-stretch lg:gap-16">
-        {/* Left: 4 game rows with unified minimal marks */}
+      <div className="mt-10 grid grid-cols-1 gap-10 lg:mt-12 lg:grid-cols-12 lg:items-start lg:gap-12">
+        {/* Left: 5 game rows */}
         <section className="lg:col-span-5" aria-label="Games">
           <div style={{ borderTop: `1px solid ${PRIMARY.a15}` }}>
             {ARCADE_GAMES.map((game) => {
@@ -164,11 +278,14 @@ export function ArcadePage() {
                 <button
                   key={game.id}
                   type="button"
-                  onClick={() => setSelectedGame(game.id)}
+                  onClick={() => {
+                    if (game.id !== 'reflex') stopReflex()
+                    setSelectedGame(game.id)
+                  }}
                   className="flex w-full cursor-pointer items-center gap-4 px-3 py-4 text-left transition-colors"
                   style={{
                     borderBottom: `1px solid ${PRIMARY.a15}`,
-                    background: active ? 'rgba(255, 255, 255, 0.5)' : 'transparent',
+                    background: active ? 'rgba(255, 255, 255, 0.52)' : 'transparent',
                   }}
                 >
                   <GameMark id={game.id} active={active} />
@@ -192,9 +309,19 @@ export function ArcadePage() {
           </div>
         </section>
 
-        {/* Right: 3-step visual podium + runner-up bars */}
-        <section className="flex flex-col justify-between lg:col-span-7" aria-label="Leaderboard">
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+        {/* Right: frosted stage card with interactive 3-step podium */}
+        <section
+          className="rounded-3xl p-6 sm:p-8 lg:col-span-7"
+          style={{
+            background: 'rgba(255, 255, 255, 0.58)',
+            border: `1px solid ${PRIMARY.a15}`,
+            boxShadow: SHADOW.control,
+            backdropFilter: 'blur(12px)',
+            WebkitBackdropFilter: 'blur(12px)',
+          }}
+          aria-label="Leaderboard"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="gradient-text font-normal" style={{ fontSize: TEXT.h2, lineHeight: 1.15 }}>
                 {activeConfig.title}
@@ -234,26 +361,63 @@ export function ArcadePage() {
               </div>
             </div>
 
-            <a
-              href={activeConfig.playHref}
-              className="group inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
-              style={{ backgroundColor: COLOR.primary }}
-            >
-              <span>Play</span>
-              <ArrowIcon size={14} />
-            </a>
+            {selectedGame === 'reflex' ? (
+              <button
+                type="button"
+                onClick={reflexPhase === 'waiting' || reflexPhase === 'lit' || reflexPhase === 'early' ? stopReflex : startReflex}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
+                style={{ backgroundColor: COLOR.primary }}
+              >
+                <span>
+                  {reflexPhase === 'waiting' || reflexPhase === 'lit' || reflexPhase === 'early'
+                    ? 'Stop'
+                    : reflexPhase === 'done'
+                      ? 'Play Again'
+                      : 'Play'}
+                </span>
+              </button>
+            ) : (
+              <a
+                href={activeConfig.playHref}
+                className="group inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
+                style={{ backgroundColor: COLOR.primary }}
+              >
+                <span>Play</span>
+                <ArrowIcon size={14} />
+              </a>
+            )}
           </div>
 
-          {/* 3-step arcade podium grounded on a shared baseline */}
+          {/* Live status strip while playing Podium Reflex */}
+          {reflexActive && (
+            <div
+              className="mt-5 flex items-center justify-between rounded-xl px-4 py-2.5 text-xs"
+              style={{ background: PRIMARY.a08, color: COLOR.primary }}
+            >
+              <span className="font-medium">
+                {reflexPhase === 'waiting' && `Round ${reflexTimes.length + 1} / ${REFLEX_ROUNDS} — wait for a pedestal to light up`}
+                {reflexPhase === 'lit' && `Hit #${litRank} now!`}
+                {reflexPhase === 'early' && 'Too early — wait for the flash'}
+                {reflexPhase === 'done' && reflexAverage !== null && `Finished! Average reaction: ${reflexAverage} ms`}
+              </span>
+              {lastHitMs !== null && reflexPhase !== 'done' && (
+                <span className="font-mono font-semibold tabular-nums">{lastHitMs} ms</span>
+              )}
+            </div>
+          )}
+
+          {/* 3-step arcade podium (doubles as the live Podium Reflex board) */}
           <div
-            className="mt-8 grid grid-cols-3 items-end gap-3 sm:gap-4"
+            className="mt-7 grid grid-cols-3 items-end gap-3 sm:gap-4"
             style={{ borderBottom: `1px solid ${PRIMARY.a20}` }}
           >
             {PODIUM_SLOTS.map((slot) => {
               const entry = boardEntries[slot.index]
+              const isLit = reflexActive && reflexPhase === 'lit' && litRank === slot.rank
+              const interactive = selectedGame === 'reflex'
               return (
                 <div key={slot.rank} className="flex flex-col items-center">
-                  {entry ? (
+                  {entry && !reflexActive ? (
                     <div className="mb-2.5 text-center">
                       <span className="block font-mono text-sm font-semibold tracking-wider" style={{ color: COLOR.heading }}>
                         {entry.initials}
@@ -263,32 +427,40 @@ export function ArcadePage() {
                       </span>
                     </div>
                   ) : (
-                    <span className="mb-2.5 font-mono text-xs" style={{ color: COLOR.muted }}>
-                      —
+                    <span className="mb-2.5 font-mono text-xs" style={{ color: isLit ? COLOR.primary : COLOR.muted }}>
+                      {isLit ? 'TAP!' : '—'}
                     </span>
                   )}
 
-                  <div
-                    className={`${slot.height} flex w-full flex-col items-center justify-between rounded-t-2xl px-3 py-3 transition-colors`}
+                  <motion.button
+                    type="button"
+                    onClick={() => handlePedestalHit(slot.rank)}
+                    whileTap={interactive ? { scale: 0.96 } : undefined}
+                    animate={isLit ? { y: -4 } : { y: 0 }}
+                    transition={{ duration: 0.12 }}
+                    className={`${slot.height} flex w-full flex-col items-center justify-between rounded-t-2xl px-3 py-3 transition-colors ${
+                      interactive ? 'cursor-pointer' : 'cursor-default'
+                    }`}
                     style={{
-                      background: entry ? slot.bg : 'rgba(255, 255, 255, 0.25)',
-                      borderTop: `2px solid ${entry ? slot.accent : PRIMARY.a15}`,
-                      borderLeft: `1px solid ${PRIMARY.a10}`,
-                      borderRight: `1px solid ${PRIMARY.a10}`,
+                      background: isLit ? COLOR.primary : entry ? slot.bg : 'rgba(228, 239, 245, 0.35)',
+                      borderTop: `2.5px solid ${isLit ? COLOR.primary : entry ? slot.accent : PRIMARY.a15}`,
+                      borderLeft: `1px solid ${isLit ? COLOR.primary : PRIMARY.a10}`,
+                      borderRight: `1px solid ${isLit ? COLOR.primary : PRIMARY.a10}`,
+                      boxShadow: isLit ? '0 0 24px rgba(6, 113, 164, 0.35)' : 'none',
                     }}
                   >
                     <span
                       className="font-mono text-sm font-semibold"
-                      style={{ color: entry ? slot.accent : COLOR.muted }}
+                      style={{ color: isLit ? COLOR.white : entry ? slot.accent : COLOR.muted }}
                     >
                       #{slot.rank}
                     </span>
-                    {entry && (
+                    {!reflexActive && entry && (
                       <span className="text-[11px]" style={{ color: COLOR.muted }}>
                         {entry.date}
                       </span>
                     )}
-                  </div>
+                  </motion.button>
                 </div>
               )
             })}
@@ -306,7 +478,7 @@ export function ArcadePage() {
                   <li
                     key={entry.id}
                     className="relative overflow-hidden rounded-xl px-4 py-2.5"
-                    style={{ background: 'rgba(255, 255, 255, 0.38)' }}
+                    style={{ background: 'rgba(228, 239, 245, 0.45)' }}
                   >
                     <div
                       className="pointer-events-none absolute inset-y-0 left-0"

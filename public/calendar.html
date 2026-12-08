@@ -312,10 +312,10 @@
         background-color: var(--primary-hover);
       }
 
-      /* Page — matches Cal.com's 1060px inner card width so header and embed align flush */
+      /* Page — matches .top-nav-inner (82rem) so navbar, heading, and calendar align flush */
       .page {
         width: 100%;
-        max-width: calc(1060px + 3rem);
+        max-width: 82rem;
         margin: 0 auto;
         padding: 2rem 1.5rem 3rem;
         display: flex;
@@ -348,6 +348,10 @@
         color: var(--body);
         font-size: clamp(0.95rem, 0.35vw + 0.8rem, 1.075rem);
         line-height: 1.6;
+      }
+
+      .cal-shell {
+        width: 100%;
       }
 
       .cal-container {
@@ -452,9 +456,11 @@
         <p class="page-subtitle">Schedule a quick call to chat about opportunities, collaborations, or anything else on your mind.</p>
       </div>
 
-      <div id="cal-embed" class="cal-container">
-        <div id="cal-loader" style="display:flex;align-items:center;justify-content:center;min-height:600px;">
-          <div style="width:36px;height:36px;border:3px solid rgba(6,113,164,0.2);border-top-color:#0671A4;border-radius:50%;animation:cal-spin 0.8s linear infinite;"></div>
+      <div id="cal-shell" class="cal-shell">
+        <div id="cal-embed" class="cal-container">
+          <div id="cal-loader" style="display:flex;align-items:center;justify-content:center;min-height:540px;">
+            <div style="width:36px;height:36px;border:3px solid rgba(6,113,164,0.2);border-top-color:#0671A4;border-radius:50%;animation:cal-spin 0.8s linear infinite;"></div>
+          </div>
         </div>
       </div>
     </main>
@@ -627,6 +633,30 @@
           theme: "light",
         }
       });
+
+      // Cal.com's internal card caps at 1060px; scale cleanly to fill the 82rem container on wide desktops.
+      (function () {
+        const shell = document.getElementById('cal-shell');
+        const embed = document.getElementById('cal-embed');
+        if (!shell || !embed) return;
+        const CAL_CARD_MAX = 1060;
+        const fit = () => {
+          const w = shell.clientWidth;
+          if (w > CAL_CARD_MAX) {
+            embed.style.width = `${CAL_CARD_MAX}px`;
+            embed.style.zoom = String(w / CAL_CARD_MAX);
+          } else {
+            embed.style.width = '100%';
+            embed.style.zoom = '1';
+          }
+        };
+        fit();
+        if (typeof ResizeObserver !== 'undefined') {
+          new ResizeObserver(fit).observe(shell);
+        } else {
+          window.addEventListener('resize', fit);
+        }
+      })();
 
       // Remove custom loader once Cal iframe renders
       const calObserver = new MutationObserver(() => {

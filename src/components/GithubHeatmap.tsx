@@ -61,6 +61,7 @@ export function GithubHeatmap() {
   const [loading, setLoading] = useState(true)
   const [unavailable, setUnavailable] = useState(false)
   const [linkHovered, setLinkHovered] = useState(false)
+  const [koiFailed, setKoiFailed] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -297,6 +298,39 @@ export function GithubHeatmap() {
 
         <HeatmapCopy hovered={linkHovered} setHovered={setLinkHovered} />
       </div>
+
+      {!koiFailed && (
+        <div className="mt-6 flex flex-col items-center lg:mt-8">
+          <a
+            href={`https://github.com/${GITHUB_USER}/git-koi`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="group flex flex-col items-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+            aria-label="Live git-koi, redrawn nightly from my GitHub activity"
+          >
+            <picture>
+              <source
+                media="(max-width: 767px)"
+                srcSet={`https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_USER}/main/koi/koi-mobile.gif`}
+              />
+              <img
+                src={`https://raw.githubusercontent.com/${GITHUB_USER}/${GITHUB_USER}/main/koi/koi.gif`}
+                alt="My git-koi, redrawn every night from my GitHub activity"
+                loading="lazy"
+                decoding="async"
+                onError={() => setKoiFailed(true)}
+                className="h-auto max-h-[120px] w-auto max-w-full object-contain transition-transform duration-300 group-hover:scale-[1.03] lg:max-h-[156px]"
+              />
+            </picture>
+            <span
+              className="mt-1 text-[11px] opacity-65 transition-opacity duration-200 group-hover:opacity-100 lg:text-xs"
+              style={{ color: COLOR.body }}
+            >
+              Live git-koi · redrawn nightly from GitHub activity
+            </span>
+          </a>
+        </div>
+      )}
     </Section>
   )
 }

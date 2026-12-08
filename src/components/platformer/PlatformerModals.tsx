@@ -127,7 +127,7 @@ export function PlatformerEnd({ phase, reachedSlug, elapsedMs, onRestart, onExit
       <div className="mb-5 max-w-md px-6 text-center text-sm" style={{ color: PRIMARY.a75 }}>
         {outcomeBody(phase, reachedSlug)}
         {phase === 'won' && elapsedMs !== null && (
-          <span className="mt-1 block font-mono font-semibold" style={{ color: COLOR.primary }}>
+          <span className="mt-1 block tabular-nums font-semibold" style={{ color: COLOR.primary }}>
             Time: {(elapsedMs / 1000).toFixed(1)}s
           </span>
         )}

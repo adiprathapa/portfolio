@@ -39,7 +39,7 @@ export function ConveyorMatchGame({ onClose }: { onClose: () => void }) {
 
       <div className="mx-auto mb-2 flex max-w-7xl items-center gap-3 px-6">
         <span className="text-sm font-normal" style={{ color: COLOR.primary }}>Very Hard</span>
-        <span className="font-mono text-xs" style={{ color: PRIMARY.a50 }}>{summary}</span>
+        <span className="tabular-nums text-xs" style={{ color: PRIMARY.a50 }}>{summary}</span>
       </div>
 
       {game.gameOver ? (

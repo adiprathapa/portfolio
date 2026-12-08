@@ -35,7 +35,7 @@
         --dark: #0D1117;
         --heading: #111827;
         --body: #4B5563;
-        --muted: #94A3B8;
+        --muted: #4B5563;
         --border: #E2E8F0;
         --surface: #EFF3F8;
         --bg: #E4EFF5;
@@ -91,7 +91,7 @@
       }
 
       .top-nav-inner {
-        max-width: 82rem;
+        max-width: 80rem;
         margin: 0 auto;
         padding: 0 1.5rem;
         display: flex;
@@ -131,6 +131,27 @@
       .nav-link:hover {
         color: rgba(6, 113, 164, 0.7);
       }
+
+      a:focus-visible, button:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 3px;
+        border-radius: 6px;
+      }
+
+      .skip-link {
+        position: absolute;
+        left: -9999px;
+        top: 0;
+        background: var(--primary);
+        color: #fff;
+        padding: 0.5rem 0.9rem;
+        border-radius: 0.5rem;
+        font-size: 0.875rem;
+        font-weight: 500;
+        text-decoration: none;
+        z-index: 2000;
+      }
+      .skip-link:focus { left: 1rem; top: 1rem; }
 
       .nav-link.active {
         color: var(--primary);
@@ -425,6 +446,7 @@
     </style>
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <!-- Navbar -->
     <header class="top-nav">
       <div class="top-nav-inner">
@@ -490,7 +512,7 @@
     </div>
 
     <!-- Main content -->
-    <main class="page">
+    <main id="main-content" class="page">
       <div class="toolbar">
         <h1 class="page-title">Let's talk</h1>
         <p class="page-subtitle">Schedule a quick call to chat about opportunities, collaborations, or anything else on your mind.</p>

@@ -120,13 +120,32 @@
         align-items: center;
         justify-content: center;
       }
+      a:focus-visible, button:focus-visible { outline: 2px solid var(--cta); outline-offset: 3px; border-radius: 6px; }
+      .skip-link {
+        position: absolute;
+        left: -9999px;
+        top: 0;
+        background: var(--cta);
+        color: #fff;
+        padding: 0.5rem 0.9rem;
+        border-radius: 0.5rem;
+        font-size: 0.875rem;
+        font-weight: 500;
+        text-decoration: none;
+        z-index: 200;
+      }
+      .skip-link:focus { left: 1rem; top: 1rem; }
       .art img {
         width: 100%;
         max-width: 520px;
         height: auto;
         display: block;
         image-rendering: auto;
+        cursor: pointer;
+        transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
       }
+      .art img:hover { transform: translateY(-4px) rotate(-1.5deg); }
+      .art img:active { transform: scale(0.97); }
 
       /* 404 Lane Runner overlay */
       .runner-overlay {
@@ -270,7 +289,8 @@
     </style>
   </head>
   <body>
-    <main class="wrap">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <main id="main-content" class="wrap">
       <div class="copy">
         <p class="tagline">Sorry, we couldn't find that page.</p>
         <h1 class="heading">Error 404</h1>
@@ -289,7 +309,7 @@
         </div>
       </div>
       <div class="art">
-        <img id="bubu-gif" src="/bugcat-capoo.gif" alt="bugcat capoo" />
+        <img id="bubu-gif" src="/bugcat-capoo.gif" alt="Bugcat Capoo looking confused — click to replay" title="Click to replay" />
       </div>
     </main>
 
@@ -377,11 +397,24 @@
     </footer>
 
     <script>
-      window.addEventListener('pageshow', function (event) {
-        if (!event.persisted) return;
+      (function () {
         var img = document.getElementById('bubu-gif');
-        if (img) img.src = '/bugcat-capoo.gif?t=' + Date.now();
-      });
+        var lastReplay = 0;
+        function replayCapoo(force) {
+          if (!img) return;
+          var now = Date.now();
+          if (!force && now - lastReplay < 2800) return;
+          lastReplay = now;
+          img.src = '/bugcat-capoo.gif?t=' + now;
+        }
+        window.addEventListener('pageshow', function (event) {
+          if (event.persisted) replayCapoo(true);
+        });
+        if (img) {
+          img.addEventListener('click', function () { replayCapoo(true); });
+          img.addEventListener('mouseenter', function () { replayCapoo(false); });
+        }
+      })();
     </script>
     <script src="/404-runner.js"></script>
     <script src="/footer-paint.js"></script>

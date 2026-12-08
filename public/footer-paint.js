@@ -290,7 +290,18 @@
       };
     });
 
-    content.insertBefore(wrap, content.firstChild);
+    var brandCol = document.createElement('div');
+    brandCol.className = 'video-footer__brand-col';
+    var logo = document.createElement('a');
+    logo.href = '/#top';
+    logo.className = 'video-footer__logo';
+    logo.textContent = 'Adi Prathapa';
+    brandCol.appendChild(logo);
+    brandCol.appendChild(wrap);
+    content.insertBefore(brandCol, content.firstChild);
+
+    var oldBottomLogo = document.querySelector('.video-footer__bottom-logo');
+    if (oldBottomLogo) oldBottomLogo.remove();
 
     function tick() {
       var now = new Date();

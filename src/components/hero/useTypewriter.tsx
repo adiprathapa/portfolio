@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Greeting } from '../../data/greetings'
 
 const TYPING_MS = 120
@@ -20,34 +20,30 @@ export function useTypewriter(items: Greeting[], paused: boolean) {
   const [isDeleting, setIsDeleting] = useState(false)
   const [holding, setHolding] = useState(false)
   const [resuming, setResuming] = useState(false)
-  const wasPaused = useRef(false)
-  const wasDeletingWhenPaused = useRef(false)
+  const [prevPaused, setPrevPaused] = useState(paused)
+  const [wasDeletingWhenPaused, setWasDeletingWhenPaused] = useState(false)
 
-  useEffect(() => {
+  if (paused !== prevPaused) {
+    setPrevPaused(paused)
     if (paused) {
-      wasPaused.current = true
       if (isDeleting) {
-        wasDeletingWhenPaused.current = true
+        setWasDeletingWhenPaused(true)
         setIsDeleting(false)
       }
-      return
-    }
-    if (!wasPaused.current) return
-    wasPaused.current = false
-
-    if (wasDeletingWhenPaused.current) {
-      wasDeletingWhenPaused.current = false
+    } else if (wasDeletingWhenPaused) {
+      setWasDeletingWhenPaused(false)
       setHolding(false)
       setIsDeleting(true)
-      return
+    } else {
+      setResuming(true)
     }
-    setResuming(true)
+  }
+
+  useEffect(() => {
+    if (!resuming) return
     const t = setTimeout(() => setResuming(false), RESUME_WINDOW_MS)
     return () => clearTimeout(t)
-    // `isDeleting` is read but must not restart this effect: only the pause
-    // edge matters, and depending on it would re-trigger mid-deletion.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paused])
+  }, [resuming])
 
   useEffect(() => {
     // Frozen: fully retyped while the tooltip is open.

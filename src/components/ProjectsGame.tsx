@@ -135,11 +135,12 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     // Lets CSS widen the gaps between words so the level reads as platforms.
     document.documentElement.classList.add('capoo-game')
     // Flags live in the project cards, which outlive the game.
-    clearFlags()
+    reachedFlags.current.clear()
+    document.querySelectorAll('.flag-reached').forEach((el) => el.classList.remove('flag-reached'))
 
     const rail = document.getElementById('projects-rail')
     if (!rail) {
-      setPhaseSync('dead-top')
+      queueMicrotask(() => setPhaseSync('dead-top'))
       return
     }
     railTop.current = rail.getBoundingClientRect().top + window.scrollY

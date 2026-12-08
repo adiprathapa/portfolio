@@ -57,21 +57,19 @@ export function About() {
 
   const [hasGrabbed, setHasGrabbed] = useState(false)
   const [lastThrow, setLastThrow] = useState<{ speed: number; message: string } | null>(null)
-  const [mediaActive, setMediaActive] = useState(false)
+  const [idleReady, setIdleReady] = useState(false)
   const [loadedImages, setLoadedImages] = useState<Record<string, boolean>>({})
   const sectionRef = useRef<HTMLElement>(null)
 
   const marqueeActive = useInView(sectionRef, { threshold: 0.3 })
   const scrolledIntoView = useInView(sectionRef, { once: true, rootMargin: '320px 0px', threshold: 0.1 })
+  const mediaActive = scrolledIntoView || idleReady
 
   // About is the next horizontal stop on desktop, so warm its (compact) card
   // images shortly after first paint rather than waiting for the transition.
   useEffect(() => {
-    if (scrolledIntoView) {
-      setMediaActive(true)
-      return
-    }
-    return onIdle(() => setMediaActive(true), 700, { timeout: 1200 })
+    if (scrolledIntoView) return
+    return onIdle(() => setIdleReady(true), 700, { timeout: 1200 })
   }, [scrolledIntoView])
 
   useEffect(() => {

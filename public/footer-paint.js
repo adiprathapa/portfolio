@@ -247,6 +247,10 @@
   }
 
   function init() {
+    var year = String(new Date().getFullYear());
+    document.querySelectorAll('[data-year]').forEach(function (node) {
+      node.textContent = year;
+    });
     setupHomeSectionLinks();
     var el = document.querySelector('.video-footer__word');
     if (!el) return;

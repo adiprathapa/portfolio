@@ -17,7 +17,7 @@ export function useMemoryGame(initialPairs?: number) {
   const [moves, setMoves] = useState(0)
   const [startTime, setStartTime] = useState<number | null>(null)
   const [elapsed, setElapsed] = useState(0)
-  const [gameOver, setGameOver] = useState(false)
+  const gameOver = cards.length > 0 && matched.size === cards.length
   const locked = useRef(false)
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
 
@@ -35,7 +35,6 @@ export function useMemoryGame(initialPairs?: number) {
     setMoves(0)
     setStartTime(null)
     setElapsed(0)
-    setGameOver(false)
     locked.current = false
   }, [clearTimers])
 
@@ -46,10 +45,6 @@ export function useMemoryGame(initialPairs?: number) {
     const id = setInterval(() => setElapsed(Date.now() - startTime), 200)
     return () => clearInterval(id)
   }, [startTime, gameOver])
-
-  useEffect(() => {
-    if (cards.length > 0 && matched.size === cards.length) setGameOver(true)
-  }, [matched, cards.length])
 
   const flip = useCallback((id: number) => {
     if (locked.current || flipped.has(id) || matched.has(id)) return

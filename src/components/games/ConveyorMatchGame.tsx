@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { PillButton } from '../ui/pill-button'
 import { useCanHoverRef } from '../../hooks/useMediaQuery'
@@ -13,8 +13,7 @@ export function ConveyorMatchGame({ onClose }: { onClose: () => void }) {
   const game = useMemoryGame(DECK_POOL.length)
   const [paused, setPaused] = useState(false)
   const canHover = useCanHoverRef()
-
-  useEffect(() => { if (game.gameOver) setPaused(false) }, [game.gameOver])
+  const effectivePaused = paused && !game.gameOver
 
   const restart = () => {
     game.deal(DECK_POOL.length)
@@ -55,7 +54,7 @@ export function ConveyorMatchGame({ onClose }: { onClose: () => void }) {
         >
           <ConveyorRows
             cards={game.cards}
-            paused={paused}
+            paused={effectivePaused}
             isFaceUp={game.isFaceUp}
             isMatched={game.isMatched}
             onFlip={game.flip}

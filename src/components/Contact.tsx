@@ -68,10 +68,7 @@ function useReservedPanelHeight(
 
   useEffect(() => {
     const el = target.current
-    if (!enabled || !el) {
-      setHeight(0)
-      return
-    }
+    if (!enabled || !el) return
     const update = () => setHeight(el.offsetHeight)
     update()
     const ro = new ResizeObserver(update)
@@ -80,7 +77,7 @@ function useReservedPanelHeight(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, enabled, ...deps])
 
-  return height
+  return enabled ? height : 0
 }
 
 export function Contact() {

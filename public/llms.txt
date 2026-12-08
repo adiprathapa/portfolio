@@ -1,16 +1,17 @@
 # Adi Prathapa
 
-> Aditya (Adi) Prathapa is a Computer Science student at Cornell University (AI minor) building graph ML and full stack systems, contributing to Jenkins and Kubeflow, and founding Apature, a design review tooling startup.
+> Aditya (Adi) Prathapa is a Computer Science student at Cornell University (AI minor) and former MITRE Data Science Intern focused on AI agents, evals, ML research, and full stack systems, contributing to Kubeflow, Jenkins, and CockroachDB.
 
 This site is a React app: a homepage plus an all-projects page with a page for each project. The sections below describe its content.
 
 ## Sections
 
-- [Home](https://www.adiprathapa.space/): hero, about, experience (MITRE data science intern summer 2026, Colorado School of Mines, UNL research), education (Cornell, B.A. CS)
+- [Home](https://www.adiprathapa.space/): hero, about, experience (MITRE Data Science Intern, Colorado School of Mines, UNL research), education (Cornell, B.A. CS)
 - [Projects](https://www.adiprathapa.space/projects/): all projects, each with its own page
 <!-- PROJECTS -->
 - [Open Source](https://www.adiprathapa.space/#open-source): Kiwix/openZIM, Kubeflow, Jenkins, CockroachDB contributions
 - [Anime](https://www.adiprathapa.space/anime): favorite anime and what's currently being watched and read
+- [Support](https://www.adiprathapa.space/support): buy me a coffee / matcha
 - [Calendar](https://www.adiprathapa.space/calendar.html): book a meeting
 - [Privacy](https://www.adiprathapa.space/privacy.html)
 
@@ -19,3 +20,4 @@ This site is a React app: a homepage plus an all-projects page with a page for e
 - GitHub: https://github.com/adiprathapa
 - LinkedIn: https://www.linkedin.com/in/adi-prathapa
 - Apature: https://github.com/apatureai
+- Buy Me a Coffee: https://buymeacoffee.com/adiprathapa

@@ -652,7 +652,7 @@ export function SupportPage() {
                     key={option}
                     type="button"
                     onClick={() => setDrink(option)}
-                    className="cursor-pointer rounded-lg px-3.5 py-1.5 text-sm font-medium capitalize transition-colors"
+                    className="min-w-[82px] cursor-pointer rounded-lg px-3.5 py-1.5 text-center text-sm font-medium capitalize transition-colors"
                     style={{
                       backgroundColor: active ? COLOR.primary : 'transparent',
                       color: active ? COLOR.white : COLOR.body,
@@ -696,7 +696,7 @@ export function SupportPage() {
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => posthog?.capture('support_bmc_clicked', { drink, cups })}
-              className="group inline-flex items-center gap-2 rounded-xl px-5 py-3 font-medium transition-colors"
+              className="group inline-flex min-w-[186px] items-center justify-center gap-2 rounded-xl px-5 py-3 font-medium tabular-nums transition-colors"
               style={{ backgroundColor: COLOR.primary, color: COLOR.white, boxShadow: SHADOW.button }}
               onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#055a84' }}
               onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = COLOR.primary }}

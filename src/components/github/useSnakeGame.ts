@@ -10,6 +10,7 @@ const MIN_MS = 72
 /** Milliseconds shaved off the tick for each contribution eaten. */
 const ACCEL_MS = 2
 const SWIPE_THRESHOLD = 22
+const MAX_QUEUED_TURNS = 2
 
 const OPPOSITE: Record<Direction, Direction> = { UP: 'DOWN', DOWN: 'UP', LEFT: 'RIGHT', RIGHT: 'LEFT' }
 
@@ -29,22 +30,22 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
   const [score, setScore] = useState(0)
   const [best, setBest] = useState(0)
   const [startCol, setStartCol] = useState(0)
-  const [, forceRender] = useState(0)
+  const [tick, setTick] = useState(0)
 
   const grid = useRef<number[][]>([])
   const snake = useRef<Cell[]>([])
   const direction = useRef<Direction>('RIGHT')
-  const nextDirection = useRef<Direction>('RIGHT')
+  const directionQueue = useRef<Direction[]>([])
   const phaseRef = useRef<SnakePhase>('idle')
   const scoreRef = useRef(0)
   const speed = useRef(BASE_MS)
-  const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const gameCols = useRef(0)
   const foodLeft = useRef(0)
   const touchStart = useRef<{ x: number; y: number } | undefined>(undefined)
 
   const stopTimer = useCallback(() => {
-    if (timer.current) clearInterval(timer.current)
+    if (timer.current !== undefined) clearTimeout(timer.current)
     timer.current = undefined
   }, [])
 
@@ -55,16 +56,29 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
     setBest((b) => Math.max(b, scoreRef.current))
   }, [stopTimer])
 
-  // Kept in a ref so the interval always calls the latest closure.
+  // Kept in a ref so the scheduled timeout always calls the latest closure.
   const step = useRef<() => void>(() => {})
+
+  const scheduleNext = useCallback(() => {
+    stopTimer()
+    if (phaseRef.current !== 'playing') return
+    timer.current = setTimeout(() => step.current(), speed.current)
+  }, [stopTimer])
+
   // eslint-disable-next-line react-hooks/refs
   step.current = () => {
     if (phaseRef.current !== 'playing') return
     const g = grid.current
     const body = snake.current
     const cols = gameCols.current
+    if (cols <= 0 || body.length === 0) {
+      end()
+      return
+    }
 
-    direction.current = nextDirection.current
+    const queued = directionQueue.current.shift()
+    if (queued) direction.current = queued
+
     let { r, c } = body[0]
 
     const advance = () => {
@@ -100,7 +114,8 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
 
     if (!willEat) {
       body.pop()
-      forceRender((t) => t + 1)
+      setTick((t) => t + 1)
+      scheduleNext()
       return
     }
 
@@ -108,20 +123,21 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
     setScore(scoreRef.current)
     g[c][r] = 0
     foodLeft.current--
+    setTick((t) => t + 1)
 
     if (foodLeft.current <= 0) {
       end()
       return
     }
     if (speed.current > MIN_MS) {
-      speed.current -= ACCEL_MS
-      stopTimer()
-      timer.current = setInterval(() => step.current(), speed.current)
+      speed.current = Math.max(MIN_MS, speed.current - ACCEL_MS)
     }
+    scheduleNext()
   }
 
   const play = useCallback(() => {
-    const cols = Math.min(source.length, columns())
+    if (source.length === 0) return
+    const cols = Math.min(source.length, Math.max(4, columns()))
     const from = source.length - cols
     setStartCol(from)
     grid.current = source.slice(from).map((week) => [...week])
@@ -143,26 +159,33 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
     }
 
     direction.current = 'RIGHT'
-    nextDirection.current = 'RIGHT'
+    directionQueue.current = []
     scoreRef.current = 0
     setScore(0)
     speed.current = BASE_MS
     phaseRef.current = 'playing'
     setPhase('playing')
-    stopTimer()
-    timer.current = setInterval(() => step.current(), BASE_MS)
-  }, [source, columns, stopTimer])
+    setTick((t) => t + 1)
+    scheduleNext()
+  }, [source, columns, scheduleNext])
 
   const exit = useCallback(() => {
     stopTimer()
     phaseRef.current = 'idle'
+    directionQueue.current = []
     setPhase('idle')
     grid.current = source.map((week) => [...week])
   }, [source, stopTimer])
 
   const steer = useCallback((next: Direction) => {
-    if (OPPOSITE[next] === direction.current) return
-    nextDirection.current = next
+    const queue = directionQueue.current
+    const reference = queue.length > 0 ? queue[queue.length - 1] : direction.current
+    if (next === reference || OPPOSITE[next] === reference) return
+    if (queue.length < MAX_QUEUED_TURNS) {
+      queue.push(next)
+    } else {
+      queue[queue.length - 1] = next
+    }
   }, [])
 
   const steerFromSwipe = useCallback((dx: number, dy: number) => {
@@ -174,24 +197,27 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
 
   useEffect(() => {
     const keyToDirection: Record<string, Direction> = {
-      ArrowUp: 'UP', w: 'UP',
-      ArrowDown: 'DOWN', s: 'DOWN',
-      ArrowLeft: 'LEFT', a: 'LEFT',
-      ArrowRight: 'RIGHT', d: 'RIGHT',
+      arrowup: 'UP', w: 'UP',
+      arrowdown: 'DOWN', s: 'DOWN',
+      arrowleft: 'LEFT', a: 'LEFT',
+      arrowright: 'RIGHT', d: 'RIGHT',
     }
     const onKey = (e: KeyboardEvent) => {
-      if (phaseRef.current === 'playing' && keyToDirection[e.key]) {
+      const normalized = e.key.toLowerCase()
+      if (phaseRef.current === 'playing' && keyToDirection[normalized]) {
         e.preventDefault()
-        steer(keyToDirection[e.key])
-      }
-      if (e.key === 'Escape' && phaseRef.current !== 'idle') {
+        steer(keyToDirection[normalized])
+      } else if (phaseRef.current === 'over' && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault()
+        play()
+      } else if (e.key === 'Escape' && phaseRef.current !== 'idle') {
         e.preventDefault()
         exit()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [exit, steer])
+  }, [exit, play, steer])
 
   useEffect(() => stopTimer, [stopTimer])
 
@@ -202,7 +228,6 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
     }, []),
     onTouchMove: useCallback((e: React.TouchEvent) => {
       if (!touchStart.current || phaseRef.current !== 'playing' || e.touches.length !== 1) return
-      e.preventDefault()
       const touch = e.touches[0]
       if (steerFromSwipe(touch.clientX - touchStart.current.x, touch.clientY - touchStart.current.y)) {
         touchStart.current = { x: touch.clientX, y: touch.clientY }
@@ -217,14 +242,15 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
     onTouchCancel: useCallback(() => { touchStart.current = undefined }, []),
   }
 
-  // The board lives in refs because the tick runs on an interval at up to ~14
-  // fps and must not queue a state update per cell. Every tick ends by bumping
-  // `score` or `forceRender`, so these reads are always paired with a render.
+  // The board lives in refs because the tick runs at up to ~14 fps and must not
+  // copy the entire grid per frame. Every tick bumps `tick`, so consumers that
+  // depend on `tick` always see the latest `snake` and `liveGrid`.
   /* eslint-disable react-hooks/refs */
   return {
     phase,
     score,
     best,
+    tick,
     /** First grid column shown while playing. */
     startCol,
     columnCount: gameCols.current,

@@ -92,16 +92,14 @@ export function GithubHeatmap() {
   const displayGrid = isGame ? game.liveGrid : grid.slice(idleStartCol)
   const colOffset = isGame ? game.startCol : idleStartCol
 
-  // Precompute the snake's cells and their gradient so the render is a lookup.
-  const snakeColors = useMemo(() => {
-    const map = new Map<string, string>()
-    if (!isGame) return map
+  // Precompute the snake's cells and their gradient each tick so the render is a lookup.
+  const snakeColors = new Map<string, string>()
+  if (isGame) {
     const length = game.snake.length
     game.snake.forEach((cell, i) => {
-      map.set(`${cell.c},${cell.r}`, i === 0 ? SNAKE_HEAD : blendHex(SNAKE_HEAD, SNAKE_TAIL, i / Math.max(1, length - 1)))
+      snakeColors.set(`${cell.c},${cell.r}`, i === 0 ? SNAKE_HEAD : blendHex(SNAKE_HEAD, SNAKE_TAIL, i / Math.max(1, length - 1)))
     })
-    return map
-  }, [isGame, game.snake])
+  }
 
   const cellColor = (c: number, r: number, level: number) => {
     if (level === EMPTY_CELL) return 'transparent'

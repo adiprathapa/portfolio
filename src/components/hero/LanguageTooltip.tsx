@@ -68,7 +68,7 @@ export function LanguageTooltip({ greeting, hoveredWordIndex }: { greeting: Gree
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -6 }}
       transition={{ duration: 0.22, ease: 'easeOut' }}
-      className="absolute left-0 top-full z-20 -mt-10"
+      className="absolute left-0 top-full z-20 -mt-14"
       style={{
         background: 'rgba(255, 255, 255, 0.78)',
         backdropFilter: 'blur(12px)',

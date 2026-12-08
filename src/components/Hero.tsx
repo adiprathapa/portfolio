@@ -148,7 +148,7 @@ export function Hero() {
             style={{
               // Slide the subtitle + CTA down with transform (not margin) so the
               // centered hero flex layout never shifts the heading under the cursor.
-              transform: !isMobile && tooltipActive ? 'translateY(108px)' : 'translateY(0px)',
+              transform: !isMobile && tooltipActive ? 'translateY(104px)' : 'translateY(0px)',
               transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
           >

@@ -35,67 +35,6 @@ function initialGameFromQuery(): ArcadeGameId {
   return 'snake'
 }
 
-function GameMark({ id, active }: { id: ArcadeGameId; active: boolean }) {
-  const color = active ? COLOR.primary : '#4A6B82'
-  const bg = active ? 'rgba(6, 113, 164, 0.12)' : 'rgba(6, 113, 164, 0.06)'
-
-  return (
-    <span
-      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors"
-      style={{ background: bg, color }}
-      aria-hidden="true"
-    >
-      {id === 'snake' && (
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-          <rect x="3" y="4" width="4" height="4" rx="1" fill="currentColor" opacity="0.45" />
-          <rect x="8" y="4" width="4" height="4" rx="1" fill="currentColor" opacity="0.7" />
-          <rect x="8" y="9" width="4" height="4" rx="1" fill="currentColor" />
-          <rect x="13" y="9" width="4" height="4" rx="1" fill="currentColor" />
-          <circle cx="15" cy="5.5" r="1.5" fill="currentColor" opacity="0.55" />
-        </svg>
-      )}
-      {id === 'memory' && (
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="3.5" width="8" height="10" rx="2" />
-          <rect x="9" y="6.5" width="8" height="10" rx="2" fill="rgba(228, 239, 245, 0.9)" />
-        </svg>
-      )}
-      {id === 'stickers' && (
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="3" y="4" width="14" height="10" rx="2" />
-          <path d="M2 16.5h16" />
-          <circle cx="10" cy="9" r="1.6" fill="currentColor" stroke="none" />
-        </svg>
-      )}
-      {id === 'throw' && (
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="5" y="5" width="10" height="11" rx="2" transform="rotate(-8 10 10.5)" />
-          <path d="M13 3.5c2 0.8 3.2 2.2 3.8 4" opacity="0.6" />
-        </svg>
-      )}
-      {id === 'platformer' && (
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3.5 14.5h5M11.5 11.5h5" />
-          <circle cx="6.5" cy="9" r="2" fill="currentColor" stroke="none" />
-          <path d="M14 5.5v6M14 5.5l3 1.5-3 1.5" />
-        </svg>
-      )}
-      {id === 'notfound' && (
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M2.5 6h15M2.5 10h15M2.5 14h15" opacity="0.4" />
-          <rect x="7" y="8.5" width="5" height="3" rx="1.5" fill="currentColor" stroke="none" />
-          <circle cx="15" cy="6" r="1.4" fill="currentColor" stroke="none" />
-        </svg>
-      )}
-      {id === 'reflex' && (
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M11 2.5L5.5 11H10l-1 6.5L14.5 9H10l1-6.5Z" />
-        </svg>
-      )}
-    </span>
-  )
-}
-
 export function ArcadePage() {
   const reduceMotion = useReducedMotion()
   const [selectedGame, setSelectedGame] = useState<ArcadeGameId>(initialGameFromQuery)
@@ -294,7 +233,7 @@ export function ArcadePage() {
         {/* Left: 5 game rows */}
         <section className="lg:col-span-5" aria-label="Games">
           <div style={{ borderTop: `1px solid ${PRIMARY.a15}` }}>
-            {ARCADE_GAMES.map((game) => {
+            {ARCADE_GAMES.map((game, idx) => {
               const best = getPersonalBest(localState, game.id)
               const active = selectedGame === game.id
               return (
@@ -306,13 +245,19 @@ export function ArcadePage() {
                     if (game.id !== 'reflex') stopReflex()
                     setSelectedGame(game.id)
                   }}
-                  className="flex w-full cursor-pointer items-center gap-4 px-3 py-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0671A4]"
+                  className="flex w-full cursor-pointer items-baseline gap-4 px-3 py-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0671A4]"
                   style={{
                     borderBottom: `1px solid ${PRIMARY.a15}`,
                     background: active ? 'rgba(255, 255, 255, 0.52)' : 'transparent',
                   }}
                 >
-                  <GameMark id={game.id} active={active} />
+                  <span
+                    className="w-6 shrink-0 tabular-nums text-xs font-medium"
+                    style={{ color: active ? COLOR.primary : COLOR.muted }}
+                    aria-hidden="true"
+                  >
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
 
                   <div className="min-w-0 flex-1">
                     <span

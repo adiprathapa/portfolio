@@ -138,7 +138,6 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
 
   const { pinned, pin } = useNavPin(navbarRef)
   const pastAboutMobile = usePastAboutOnMobile(isHome)
-  const showSocialActions = scrolled || activeSection !== null
 
   useEffect(() => {
     const onHomeSectionNavigation = (event: Event) => {
@@ -267,30 +266,6 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
                   <line x1="10" x2="10" y1="2" y2="4" />
                   <line x1="14" x2="14" y1="2" y2="4" />
                 </svg>
-              </a>
-
-              <a
-                href={`${SITE.linkedin}/`}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="LinkedIn profile"
-                className="group inline-flex h-10 w-10 items-center justify-center overflow-hidden rounded-full transition-colors duration-200"
-                style={{
-                  opacity: showSocialActions ? 1 : 0,
-                  transform: showSocialActions ? 'translateY(0) scale(1)' : 'translateY(-4px) scale(0.98)',
-                  pointerEvents: showSocialActions ? 'auto' : 'none',
-                  border: '0.75px solid transparent',
-                  transition: 'opacity 240ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1)',
-                }}
-                onMouseEnter={(e) => { e.currentTarget.style.borderColor = COLOR.primary }}
-                onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'transparent' }}
-              >
-                <img
-                  src="/headshot.webp"
-                  alt={SITE.name}
-                  className="h-full w-full object-cover transition-[filter] duration-200 group-hover:brightness-75"
-                  style={{ objectPosition: 'center 28%' }}
-                />
               </a>
             </div>
 

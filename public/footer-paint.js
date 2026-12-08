@@ -246,11 +246,128 @@
     };
   }
 
+  function setupFooterClocks() {
+    var content = document.querySelector('.video-footer__content');
+    if (!content || content.querySelector('.video-footer__clocks')) return;
+
+    var CLOCKS = [
+      { city: 'Ithaca, NY', timeZone: 'America/New_York' },
+      { city: 'Omaha, NE', timeZone: 'America/Chicago' },
+      { city: 'San Francisco, CA', timeZone: 'America/Los_Angeles' }
+    ];
+
+    var NS = 'http://www.w3.org/2000/svg';
+    var wrap = document.createElement('div');
+    wrap.className = 'video-footer__clocks';
+    wrap.setAttribute('aria-label', 'Local times');
+
+    var hands = [];
+
+    CLOCKS.forEach(function (clock) {
+      var item = document.createElement('div');
+      item.className = 'video-footer__clock';
+
+      var svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 100 100');
+      svg.setAttribute('class', 'video-footer__clock-dial');
+      svg.setAttribute('aria-hidden', 'true');
+
+      var face = document.createElementNS(NS, 'circle');
+      face.setAttribute('cx', '50');
+      face.setAttribute('cy', '50');
+      face.setAttribute('r', '46');
+      face.setAttribute('fill', 'rgba(255, 255, 255, 0.08)');
+      face.setAttribute('stroke', 'rgba(255, 255, 255, 0.42)');
+      face.setAttribute('stroke-width', '1.4');
+      svg.appendChild(face);
+
+      for (var i = 0; i < 12; i++) {
+        var isQuarter = i % 3 === 0;
+        var tick = document.createElementNS(NS, 'line');
+        tick.setAttribute('x1', '50');
+        tick.setAttribute('y1', isQuarter ? '9' : '11');
+        tick.setAttribute('x2', '50');
+        tick.setAttribute('y2', '16');
+        tick.setAttribute('stroke', isQuarter ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 255, 255, 0.36)');
+        tick.setAttribute('stroke-width', isQuarter ? '1.8' : '1.1');
+        tick.setAttribute('stroke-linecap', 'round');
+        tick.setAttribute('transform', 'rotate(' + (i * 30) + ' 50 50)');
+        svg.appendChild(tick);
+      }
+
+      var hLine = document.createElementNS(NS, 'line');
+      hLine.setAttribute('x1', '50'); hLine.setAttribute('y1', '50');
+      hLine.setAttribute('x2', '50'); hLine.setAttribute('y2', '27');
+      hLine.setAttribute('stroke', '#ffffff'); hLine.setAttribute('stroke-width', '2.8');
+      hLine.setAttribute('stroke-linecap', 'round');
+      svg.appendChild(hLine);
+
+      var mLine = document.createElementNS(NS, 'line');
+      mLine.setAttribute('x1', '50'); mLine.setAttribute('y1', '50');
+      mLine.setAttribute('x2', '50'); mLine.setAttribute('y2', '19');
+      mLine.setAttribute('stroke', 'rgba(255, 255, 255, 0.92)'); mLine.setAttribute('stroke-width', '2');
+      mLine.setAttribute('stroke-linecap', 'round');
+      svg.appendChild(mLine);
+
+      var sLine = document.createElementNS(NS, 'line');
+      sLine.setAttribute('x1', '50'); sLine.setAttribute('y1', '56');
+      sLine.setAttribute('x2', '50'); sLine.setAttribute('y2', '16');
+      sLine.setAttribute('stroke', 'rgba(255, 255, 255, 0.55)'); sLine.setAttribute('stroke-width', '1.1');
+      sLine.setAttribute('stroke-linecap', 'round');
+      svg.appendChild(sLine);
+
+      var dot = document.createElementNS(NS, 'circle');
+      dot.setAttribute('cx', '50'); dot.setAttribute('cy', '50'); dot.setAttribute('r', '2.6');
+      dot.setAttribute('fill', '#ffffff');
+      svg.appendChild(dot);
+
+      var label = document.createElement('span');
+      label.className = 'video-footer__clock-city';
+      label.textContent = clock.city;
+
+      item.appendChild(svg);
+      item.appendChild(label);
+      wrap.appendChild(item);
+      hands.push({ timeZone: clock.timeZone, h: hLine, m: mLine, s: sLine });
+    });
+
+    content.insertBefore(wrap, content.firstChild);
+
+    function update() {
+      var now = new Date();
+      hands.forEach(function (entry) {
+        var parts = new Intl.DateTimeFormat('en-US', {
+          timeZone: entry.timeZone,
+          hour: 'numeric',
+          minute: 'numeric',
+          second: 'numeric',
+          hour12: false
+        }).formatToParts(now);
+        var get = function (t) {
+          for (var k = 0; k < parts.length; k++) {
+            if (parts[k].type === t) return Number(parts[k].value);
+          }
+          return 0;
+        };
+        var h = get('hour') % 12;
+        var m = get('minute');
+        var s = get('second');
+        entry.h.setAttribute('transform', 'rotate(' + (h * 30 + m * 0.5) + ' 50 50)');
+        entry.m.setAttribute('transform', 'rotate(' + (m * 6 + s * 0.1) + ' 50 50)');
+        entry.s.setAttribute('transform', 'rotate(' + (s * 6) + ' 50 50)');
+      });
+    }
+
+    update();
+    window.setInterval(update, 1000);
+  }
+
   function init() {
     var year = String(new Date().getFullYear());
     document.querySelectorAll('[data-year]').forEach(function (node) {
       node.textContent = year;
     });
+    setupFooterClocks();
     setupHomeSectionLinks();
     var el = document.querySelector('.video-footer__word');
     if (!el) return;

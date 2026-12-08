@@ -1,8 +1,107 @@
-import { type MouseEvent } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { scrollToSection } from '../lib/scrollToSection'
 import { warmCalendarPage, warmDocument } from '../lib/prefetch'
 import { announceHomeSectionNavigation, goToHomeSection } from '../lib/homeSectionNavigation'
 import { resourceLinks, sectionLinks, SITE } from '../data/site'
+
+const CLOCKS = [
+  { city: 'Ithaca, NY', timeZone: 'America/New_York' },
+  { city: 'Omaha, NE', timeZone: 'America/Chicago' },
+  { city: 'San Francisco, CA', timeZone: 'America/Los_Angeles' },
+] as const
+
+const TICKS = Array.from({ length: 12 }, (_, i) => i)
+
+function getClockAngles(date: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour: 'numeric',
+    minute: 'numeric',
+    second: 'numeric',
+    hour12: false,
+  }).formatToParts(date)
+  const num = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0)
+  const h = num('hour') % 12
+  const m = num('minute')
+  const s = num('second')
+  return {
+    hour: h * 30 + m * 0.5,
+    minute: m * 6 + s * 0.1,
+    second: s * 6,
+  }
+}
+
+function FooterClocks() {
+  const [now, setNow] = useState(() => new Date())
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  return (
+    <div className="video-footer__clocks" aria-label="Local times">
+      {CLOCKS.map((clock) => {
+        const angles = getClockAngles(now, clock.timeZone)
+        return (
+          <div key={clock.timeZone} className="video-footer__clock">
+            <svg viewBox="0 0 100 100" className="video-footer__clock-dial" aria-hidden="true">
+              <circle cx="50" cy="50" r="46" fill="rgba(255, 255, 255, 0.08)" stroke="rgba(255, 255, 255, 0.42)" strokeWidth="1.4" />
+              {TICKS.map((i) => {
+                const isQuarter = i % 3 === 0
+                return (
+                  <line
+                    key={i}
+                    x1="50"
+                    y1={isQuarter ? 9 : 11}
+                    x2="50"
+                    y2="16"
+                    stroke={isQuarter ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 255, 255, 0.36)'}
+                    strokeWidth={isQuarter ? '1.8' : '1.1'}
+                    strokeLinecap="round"
+                    transform={`rotate(${i * 30} 50 50)`}
+                  />
+                )
+              })}
+              <line
+                x1="50"
+                y1="50"
+                x2="50"
+                y2="27"
+                stroke="#ffffff"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                transform={`rotate(${angles.hour} 50 50)`}
+              />
+              <line
+                x1="50"
+                y1="50"
+                x2="50"
+                y2="19"
+                stroke="rgba(255, 255, 255, 0.92)"
+                strokeWidth="2"
+                strokeLinecap="round"
+                transform={`rotate(${angles.minute} 50 50)`}
+              />
+              <line
+                x1="50"
+                y1="56"
+                x2="50"
+                y2="16"
+                stroke="rgba(255, 255, 255, 0.55)"
+                strokeWidth="1.1"
+                strokeLinecap="round"
+                transform={`rotate(${angles.second} 50 50)`}
+              />
+              <circle cx="50" cy="50" r="2.6" fill="#ffffff" />
+            </svg>
+            <span className="video-footer__clock-city">{clock.city}</span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 
 export function Footer({ page = 'home' }: { page?: 'home' | 'projects' | 'anime' | 'support' } = {}) {
   const isHome = page === 'home'
@@ -22,6 +121,8 @@ export function Footer({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
     <footer className="video-footer">
       <div className="video-footer__inner">
         <div className="video-footer__content">
+          <FooterClocks />
+
           <div className="video-footer__columns">
             <nav aria-label="Footer navigation">
               <h3>Explore</h3>

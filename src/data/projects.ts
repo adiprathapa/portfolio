@@ -295,10 +295,10 @@ export const projects: Project[] = [
     tech: ['React', 'Vite', 'Express', 'MongoDB', 'Groq', 'BM25', 'Vercel'],
     links: [
       { kind: 'repo', href: 'https://github.com/adiprathapa/ZAM' },
-      { kind: 'live', href: 'https://zam-nu.vercel.app' },
+      { kind: 'live', href: 'https://zamsizing.vercel.app' },
     ],
     media: [
-      { kind: 'video', src: '/zam-copy.mp4', poster: '/zam-copy-poster.webp', alt: 'ZAM market sizing wizard demo', url: 'zam-nu.vercel.app', cropTop: 110, cropBottom: 30, cropLeft: 270, cropRight: 272 },
+      { kind: 'video', src: '/zam-copy.mp4', poster: '/zam-copy-poster.webp', alt: 'ZAM market sizing wizard demo', url: 'zamsizing.vercel.app', cropTop: 110, cropBottom: 30, cropLeft: 270, cropRight: 272 },
     ],
     logo: whiteLogo('/logo-zamsizing.png', 'ZAM', { card: 56, grid: 32, hero: 64 }),
     brand: { color: '#E8740C', bgImage: '/zamsizingbg.webp' },
@@ -450,7 +450,7 @@ export const projects: Project[] = [
     slug: 'kubeflow',
     title: 'Kubeflow',
     tagline: 'MPI environment validation in Kubeflow Trainer and fixes to the Python SDK',
-    summary: 'One merged Kubeflow Trainer pull request validating reserved MPI environment variables, plus two open Kubeflow SDK fixes.',
+    summary: 'Two merged Kubeflow pull requests (MPI env validation in Trainer and Spark Connect URL fix in the Python SDK), plus one open SDK fix.',
     type: 'open-source',
     role: 'Contributor',
     start: '2026-05',
@@ -466,7 +466,7 @@ export const projects: Project[] = [
     slug: 'jenkins',
     title: 'Jenkins',
     tagline: 'A new Plugin Manager CLI option, chatbot export tests, and credential ID checks',
-    summary: 'A merged Plugin Manager CLI option for custom update center downloads, plus open chatbot plugin tests (approved) and credential ID validation.',
+    summary: 'Merged Plugin Manager CLI option for custom update center downloads and AI chatbot plugin unit tests, plus an open credential ID validation PR.',
     type: 'open-source',
     role: 'Contributor',
     start: '2026-05',
@@ -482,14 +482,14 @@ export const projects: Project[] = [
     slug: 'cockroachdb',
     title: 'CockroachDB',
     tagline: "Postgres-matching error messages in CockroachDB's jsonpath scanner",
-    summary: 'An approved CockroachDB pull request that makes jsonpath trailing junk errors for digit-leading keys match Postgres diagnostics.',
+    summary: 'An approved CockroachDB pull request aligning jsonpath trailing junk errors with Postgres diagnostics (closed after external contributions ended).',
     type: 'open-source',
     role: 'Contributor',
     start: '2026-08',
-    end: 'present',
+    end: '2026-08',
     domains: ['data'],
     tech: ['Go', 'SQL', 'PostgreSQL', 'jsonpath'],
-    links: [{ kind: 'prs', href: 'https://github.com/cockroachdb/cockroach/pull/173453', label: 'PR #173453 (open, approved)' }],
+    links: [{ kind: 'prs', href: 'https://github.com/cockroachdb/cockroach/pull/173453', label: 'PR #173453 (approved, closed)' }],
     media: [],
     logo: whiteLogo('/oss-logo-cockroachdb.webp', 'CockroachDB', ORG_MARK),
     brand: { color: '#190F33', bgImage: '/cockroachdb-bg.webp' },
@@ -522,6 +522,10 @@ export function projectBySlug(slug: string) {
 
 export function repoLink(project: Project) {
   return project.links.find((l) => l.kind === 'repo') ?? project.links.find((l) => l.kind === 'live')
+}
+
+export function liveLink(project: Project) {
+  return project.links.find((l) => l.kind === 'live')
 }
 
 export function projectPath(slug: string) {

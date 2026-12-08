@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useLayoutEffect, type CSSProperties, Fragment } from 'react'
-import { projectPath, repoLink, type Project } from '../../data/projects'
+import { liveLink, projectPath, repoLink, type Project } from '../../data/projects'
 import { posthog } from '../../lib/analytics'
 import { warmDocument } from '../../lib/prefetch'
+import { ExternalLinkIcon } from './icons'
 import { ProjectLogo } from './project-logo'
 import { TechPill } from './tech-pill'
 
@@ -63,6 +64,8 @@ export function ProjectStackCard({
 
   const description = project.cardDescription ?? project.summary
   const repo = repoLink(project)
+  const live = liveLink(project)
+  const showLive = Boolean(live && live.href !== repo?.href)
   const detailHref = projectPath(project.slug)
 
   useLayoutEffect(() => {
@@ -228,7 +231,7 @@ export function ProjectStackCard({
               </div>
             )}
 
-            <div className="flex justify-start gap-2.5 lg:mt-[18px] items-center">
+            <div className="flex flex-wrap justify-start gap-2.5 lg:mt-[18px] items-center">
               {repo && (
                 <a
                   href={repo.href}
@@ -258,6 +261,34 @@ export function ProjectStackCard({
                       </svg>
                     )}
                     <span>{repo.kind === 'repo' ? 'Repository' : 'Visit site'}</span>
+                  </span>
+                </a>
+              )}
+              {showLive && live && (
+                <a
+                  href={live.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={BUTTON_CLASS}
+                  style={{
+                    backgroundColor: 'transparent',
+                    color: '#0671A4',
+                    border: '2px solid rgba(6, 113, 164, 0.3)',
+                    transition: 'background-color 0.3s, border-color 0.3s',
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = 'rgba(6, 113, 164, 0.06)'
+                    e.currentTarget.style.borderColor = '#0671A4'
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = 'transparent'
+                    e.currentTarget.style.borderColor = 'rgba(6, 113, 164, 0.3)'
+                  }}
+                  onClick={() => posthog?.capture('project_live_opened', { project_name: project.title, slug: project.slug, url: live.href })}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>Live demo</span>
+                    <ExternalLinkIcon size={13} />
                   </span>
                 </a>
               )}

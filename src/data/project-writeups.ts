@@ -471,7 +471,7 @@ export const projectWriteups: Record<string, WriteupSection[]> = {
     {
       heading: 'Overview',
       paragraphs: [
-        'Kubeflow Trainer runs distributed training and LLM fine-tuning on Kubernetes, and the Kubeflow SDK is the Python SDK for running AI workloads there. I have one merged pull request in Trainer and two open in the SDK.',
+        'Kubeflow Trainer runs distributed training and LLM fine-tuning on Kubernetes, and the Kubeflow SDK is the Python SDK for running AI workloads there. I have two merged pull requests across Trainer and the SDK, plus one open in the SDK.',
       ],
     },
     {
@@ -483,7 +483,7 @@ export const projectWriteups: Record<string, WriteupSection[]> = {
           href: 'https://github.com/kubeflow/trainer/pull/3491',
         },
         {
-          text: 'fix(spark): use .svc short form for Spark Connect URL (open)',
+          text: 'fix(spark): use .svc short form for Spark Connect URL (merged)',
           href: 'https://github.com/kubeflow/sdk/pull/512',
         },
         {
@@ -505,7 +505,7 @@ export const projectWriteups: Record<string, WriteupSection[]> = {
     {
       heading: 'Overview',
       paragraphs: [
-        'Three pull requests across Jenkins projects: the Plugin Manager CLI tool, the AI chatbot plugin, and the Credentials plugin. One is merged and two are in review.',
+        'Three pull requests across Jenkins projects: the Plugin Manager CLI tool, the AI chatbot plugin, and the Credentials plugin. Two are merged and one is in review.',
       ],
     },
     {
@@ -517,7 +517,7 @@ export const projectWriteups: Record<string, WriteupSection[]> = {
           href: 'https://github.com/jenkinsci/plugin-installation-manager-tool/pull/892',
         },
         {
-          text: 'tests: add unit tests for exportchat.ts (open, approved)',
+          text: 'tests: add unit tests for exportchat.ts (merged)',
           href: 'https://github.com/jenkinsci/resources-ai-chatbot-plugin/pull/371',
         },
         {
@@ -552,7 +552,7 @@ export const projectWriteups: Record<string, WriteupSection[]> = {
       paragraphs: [],
       bullets: [
         {
-          text: 'jsonpath: report trailing junk for keys that start with a digit (open, approved)',
+          text: 'jsonpath: report trailing junk for keys that start with a digit (approved, closed)',
           href: 'https://github.com/cockroachdb/cockroach/pull/173453',
         },
       ],

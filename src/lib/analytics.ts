@@ -14,11 +14,13 @@ export const posthog = {
 }
 
 export function initAnalytics() {
+  const token = import.meta.env.VITE_PUBLIC_POSTHOG_TOKEN
+  if (!token) return
   const nav = navigator as Navigator & { globalPrivacyControl?: boolean }
   if (nav.doNotTrack === '1' || nav.globalPrivacyControl === true) return
   const load = () => {
     import('posthog-js').then(({ default: ph }) => {
-      ph.init(import.meta.env.VITE_PUBLIC_POSTHOG_TOKEN, {
+      ph.init(token, {
         api_host: import.meta.env.VITE_PUBLIC_POSTHOG_HOST,
         defaults: '2026-01-30',
         persistence: 'memory',

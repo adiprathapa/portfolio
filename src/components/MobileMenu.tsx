@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Button } from './ui/button'
 import { scrollToSection } from '../lib/scrollToSection'
@@ -12,6 +13,15 @@ interface MobileMenuProps {
 }
 
 export function MobileMenu({ isOpen, onClose, links, onSectionLink }: MobileMenuProps) {
+  useEffect(() => {
+    if (!isOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isOpen, onClose])
+
   return (
     <AnimatePresence>
       {isOpen && (

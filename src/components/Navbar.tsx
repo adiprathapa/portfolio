@@ -214,9 +214,12 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
             <a
               href="/#top"
               className="whitespace-nowrap font-heading text-lg font-semibold text-primary"
-              onClick={() => {
-                announceHomeSectionNavigation('#top')
-                window.location.href = '/#top'
+              onClick={(e) => {
+                if (isHome) {
+                  e.preventDefault()
+                  announceHomeSectionNavigation('#top')
+                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                }
               }}
             >
               {SITE.name}
@@ -315,6 +318,7 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
               className="relative flex h-10 w-10 items-center justify-center lg:hidden"
               onClick={() => setMenuOpen(!menuOpen)}
               aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+              aria-expanded={menuOpen}
             >
               {[
                 { transform: menuOpen ? 'rotate(45deg)' : 'translateY(-6px)' },

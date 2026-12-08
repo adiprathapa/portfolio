@@ -80,6 +80,13 @@ function GameMark({ id, active }: { id: ArcadeGameId; active: boolean }) {
           <path d="M14 5.5v6M14 5.5l3 1.5-3 1.5" />
         </svg>
       )}
+      {id === 'notfound' && (
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2.5 6h15M2.5 10h15M2.5 14h15" opacity="0.4" />
+          <rect x="7" y="8.5" width="5" height="3" rx="1.5" fill="currentColor" stroke="none" />
+          <circle cx="15" cy="6" r="1.4" fill="currentColor" stroke="none" />
+        </svg>
+      )}
       {id === 'reflex' && (
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M11 2.5L5.5 11H10l-1 6.5L14.5 9H10l1-6.5Z" />
@@ -102,6 +109,7 @@ export function ArcadePage() {
     stickers: [],
     throw: [],
     platformer: [],
+    notfound: [],
     reflex: [],
   })
 
@@ -314,7 +322,7 @@ export function ArcadePage() {
                       {game.title}
                     </span>
                     {best && (
-                      <span className="mt-0.5 block font-mono text-xs" style={{ color: COLOR.primary }}>
+                      <span className="mt-0.5 block tabular-nums text-xs" style={{ color: COLOR.primary }}>
                         {game.formatScore(best.score, best.meta)}
                       </span>
                     )}
@@ -360,7 +368,7 @@ export function ArcadePage() {
                       value={initialsInput}
                       onChange={(e) => setInitialsInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
                       onBlur={commitInitials}
-                      className="w-12 border-b bg-transparent text-center font-mono text-xs font-semibold uppercase tracking-widest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0671A4]"
+                      className="w-12 border-b bg-transparent text-center tabular-nums text-xs font-semibold uppercase tracking-widest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0671A4]"
                       style={{ color: COLOR.primary, borderColor: COLOR.primary }}
                     />
                   </form>
@@ -369,7 +377,7 @@ export function ArcadePage() {
                     type="button"
                     onClick={() => setEditingTag(true)}
                     aria-label={`Edit 3-letter player tag, currently ${localState.initials}`}
-                    className="cursor-pointer border-b border-dashed font-mono font-semibold tracking-widest transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0671A4]"
+                    className="cursor-pointer border-b border-dashed tabular-nums font-semibold tracking-widest transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0671A4]"
                     style={{ color: COLOR.heading, borderColor: PRIMARY.a30 }}
                     title="Click to edit your 3-letter tag"
                   >
@@ -429,7 +437,7 @@ export function ArcadePage() {
                 {reflexPhase === 'done' && reflexAverage !== null && `Finished! Average reaction: ${reflexAverage} ms`}
               </span>
               {lastHitMs !== null && reflexPhase !== 'done' && (
-                <span className="font-mono font-semibold tabular-nums">{lastHitMs} ms</span>
+                <span className="tabular-nums font-semibold tabular-nums">{lastHitMs} ms</span>
               )}
             </div>
           )}
@@ -454,15 +462,15 @@ export function ArcadePage() {
                 <div key={slot.rank} className="flex flex-col items-center">
                   {entry && !reflexActive ? (
                     <div className="mb-2.5 text-center">
-                      <span className="block font-mono text-sm font-semibold tracking-wider" style={{ color: COLOR.heading }}>
+                      <span className="block tabular-nums text-sm font-semibold tracking-wider" style={{ color: COLOR.heading }}>
                         {entry.initials}
                       </span>
-                      <span className="mt-0.5 block font-mono text-xs tabular-nums" style={{ color: COLOR.primary }}>
+                      <span className="mt-0.5 block tabular-nums text-xs tabular-nums" style={{ color: COLOR.primary }}>
                         {activeConfig.formatScore(entry.score, entry.meta)}
                       </span>
                     </div>
                   ) : (
-                    <span className="mb-2.5 font-mono text-xs" style={{ color: isLit ? COLOR.primary : COLOR.body }}>
+                    <span className="mb-2.5 tabular-nums text-xs" style={{ color: isLit ? COLOR.primary : COLOR.body }}>
                       {isLit ? 'TAP!' : '—'}
                     </span>
                   )}
@@ -487,7 +495,7 @@ export function ArcadePage() {
                     }}
                   >
                     <span
-                      className="font-mono text-sm font-semibold"
+                      className="tabular-nums text-sm font-semibold"
                       style={{ color: isLit ? COLOR.white : entry ? slot.accent : COLOR.body }}
                     >
                       #{slot.rank}
@@ -531,11 +539,11 @@ export function ArcadePage() {
                   )}
                   <div className="relative flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3">
-                      <span className="w-7 font-mono text-xs" style={{ color: isUserOverflow ? COLOR.primary : COLOR.body }}>
+                      <span className="w-7 tabular-nums text-xs" style={{ color: isUserOverflow ? COLOR.primary : COLOR.body }}>
                         #{rank}
                       </span>
                       <span
-                        className="font-mono text-xs font-medium tracking-wider"
+                        className="tabular-nums text-xs font-medium tracking-wider"
                         style={{ color: entry ? COLOR.heading : COLOR.body }}
                       >
                         {entry ? entry.initials : '—'}
@@ -548,7 +556,7 @@ export function ArcadePage() {
                     </div>
                     {entry ? (
                       <div className="flex items-center gap-4">
-                        <span className="font-mono text-xs tabular-nums" style={{ color: COLOR.primary }}>
+                        <span className="tabular-nums text-xs tabular-nums" style={{ color: COLOR.primary }}>
                           {activeConfig.formatScore(entry.score, entry.meta)}
                         </span>
                         <span className="w-12 text-right text-[11px]" style={{ color: COLOR.body }}>
@@ -556,7 +564,7 @@ export function ArcadePage() {
                         </span>
                       </div>
                     ) : (
-                      <span className="font-mono text-xs" style={{ color: COLOR.body }}>
+                      <span className="tabular-nums text-xs" style={{ color: COLOR.body }}>
                         —
                       </span>
                     )}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowIcon } from '../components/ui/icons'
+import { goToHomeSection } from '../lib/homeSectionNavigation'
 import {
   ARCADE_GAMES,
   GAME_BY_ID,
@@ -379,6 +380,13 @@ export function ArcadePage() {
             ) : (
               <a
                 href={activeConfig.playHref}
+                onClick={(e) => {
+                  const hashIndex = activeConfig.playHref.indexOf('#')
+                  if (hashIndex !== -1) {
+                    e.preventDefault()
+                    goToHomeSection(activeConfig.playHref.slice(hashIndex))
+                  }
+                }}
                 className="group inline-flex shrink-0 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
                 style={{ backgroundColor: COLOR.primary }}
               >

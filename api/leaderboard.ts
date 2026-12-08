@@ -54,7 +54,7 @@ const SCORE_BOUNDS: Record<GameId, [number, number]> = {
   stickers: [1, 100],
   throw: [300, 150_000],
   platformer: [3_000, 300_000],
-  notfound: [1, 5_000],
+  notfound: [1, 25_000],
   reflex: [80, 5_000],
 }
 const MAX_ENTRIES = 25

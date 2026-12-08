@@ -1,0 +1,690 @@
+(function () {
+  var STORAGE_KEY = 'adi-portfolio-arcade-v1';
+  var overlay = document.getElementById('runner-overlay');
+  var canvas = document.getElementById('runner-canvas');
+  if (!overlay || !canvas) return;
+  var ctx = canvas.getContext('2d');
+  var capooEl = document.getElementById('runner-capoo');
+  var scoreEl = document.getElementById('runner-score');
+  var levelEl = document.getElementById('runner-level');
+  var comboEl = document.getElementById('runner-combo');
+  var timeEl = document.getElementById('runner-time');
+  var bestEl = document.getElementById('runner-best');
+  var modal = document.getElementById('runner-modal');
+  var modalTitle = document.getElementById('modal-title');
+  var modalSub = document.getElementById('modal-sub');
+  var modalScore = document.getElementById('modal-score');
+  var modalLevel = document.getElementById('modal-level');
+  var modalTime = document.getElementById('modal-time');
+
+  var running = false;
+  var rafId = null;
+  var lane = 1;
+  var playerY = 0;
+  var playerVy = 0;
+  var score = 0;
+  var combo = 0;
+  var shield = false;
+  var invulnUntil = 0;
+  var shakeMag = 0;
+  var startedAt = 0;
+  var lastT = 0;
+  var spawnTimer = 0;
+  var lastSafeLane = 1;
+  var waveCount = 0;
+  var items = [];
+  var trail = [];
+  var particles = [];
+  var popups = [];
+  var windLines = [];
+  var lanePulse = [0, 0, 0];
+  var w = 0, h = 0;
+  var pointerStartY = null;
+
+  function fmtTime(sec) {
+    var m = Math.floor(sec / 60);
+    var s = Math.floor(sec % 60);
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  function currentLevel(elapsedSec) {
+    if (elapsedSec < 15) return 1;
+    if (elapsedSec < 35) return 2;
+    if (elapsedSec < 60) return 3;
+    return 4;
+  }
+
+  function comboMultiplier() {
+    if (combo >= 10) return 3;
+    if (combo >= 5) return 2;
+    return 1;
+  }
+
+  function readLocalBest() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return 0;
+      var st = JSON.parse(raw);
+      var best = (st.entries || []).find(function (e) { return e.game === 'notfound'; });
+      return best ? best.score : 0;
+    } catch (e) { return 0; }
+  }
+
+  function saveScore(pts, timeStr) {
+    if (pts <= 0) return;
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      var st = raw ? JSON.parse(raw) : { initials: 'YOU', entries: [], plays: {} };
+      var initials = (st.initials || 'YOU').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'YOU';
+      st.plays = st.plays || {};
+      st.plays.notfound = (st.plays.notfound || 0) + 1;
+      var prev = (st.entries || []).find(function (e) { return e.game === 'notfound'; });
+      if (!prev || pts > prev.score) {
+        var date = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        var entry = {
+          id: 'local-notfound-' + Date.now(),
+          game: 'notfound',
+          initials: initials,
+          score: pts,
+          meta: timeStr,
+          date: date,
+          source: 'you',
+        };
+        st.entries = (st.entries || []).filter(function (e) { return e.game !== 'notfound'; }).concat(entry);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+        fetch('/api/leaderboard', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ game: 'notfound', initials: initials, score: pts, meta: timeStr }),
+        }).catch(function () {});
+      } else {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+      }
+    } catch (e) {}
+  }
+
+  function laneBaseY(idx) {
+    var gap = Math.min(104, Math.max(70, h * 0.14));
+    return h / 2 + (idx - 1) * gap;
+  }
+
+  function laneWaveY(idx, xPos, timeSec) {
+    var base = laneBaseY(idx);
+    var wave = Math.sin(xPos * 0.0045 - timeSec * 2.4 + idx * 1.45) * 6.5;
+    var micro = Math.cos(xPos * 0.009 + timeSec * 1.6 - idx) * 2.2;
+    return base + wave + micro;
+  }
+
+  function resize() {
+    var dpr = window.devicePixelRatio || 1;
+    w = window.innerWidth;
+    h = window.innerHeight;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!running) playerY = laneBaseY(lane);
+  }
+
+  function burst(xPos, yPos, color, count) {
+    for (var i = 0; i < count; i++) {
+      var ang = Math.random() * Math.PI * 2;
+      var spd = 70 + Math.random() * 190;
+      particles.push({
+        x: xPos,
+        y: yPos,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        r: 2.5 + Math.random() * 3.5,
+        color: color,
+        life: 0.42 + Math.random() * 0.22,
+        maxLife: 0.64,
+      });
+    }
+  }
+
+  function addPopup(xPos, yPos, text, color) {
+    popups.push({ x: xPos, y: yPos, text: text, color: color, life: 0.78, maxLife: 0.78 });
+  }
+
+  function spawnWave(elapsedSec) {
+    waveCount += 1;
+    var lv = currentLevel(elapsedSec);
+    var speed = 330 + Math.min(480, elapsedSec * 7.2 + (lv - 1) * 38);
+
+    // Choose a guaranteed-reachable safe lane (at most 1 lane away from previous safe lane at high speed)
+    var candidates = [0, 1, 2].filter(function (l) {
+      return lv >= 3 ? Math.abs(l - lastSafeLane) <= 1 : true;
+    });
+    var safeLane = candidates[Math.floor(Math.random() * candidates.length)];
+    lastSafeLane = safeLane;
+
+    var otherLanes = [0, 1, 2].filter(function (l) { return l !== safeLane; });
+    var doubleWallChance = lv === 1 ? 0.0 : lv === 2 ? 0.34 : lv === 3 ? 0.52 : 0.68;
+    var isDoubleWall = Math.random() < doubleWallChance;
+
+    if (isDoubleWall) {
+      for (var d = 0; d < otherLanes.length; d++) {
+        items.push({ x: w + 45, lane: otherLanes[d], targetLane: otherLanes[d], kind: '404', speed: speed });
+      }
+    } else {
+      var hazLane = otherLanes[Math.floor(Math.random() * otherLanes.length)];
+      var canShift = lv >= 3 && Math.random() < (lv === 3 ? 0.32 : 0.48);
+      var shiftTarget = hazLane;
+      if (canShift) {
+        // Shift into the other non-safe lane so safeLane always stays open
+        shiftTarget = otherLanes.find(function (l) { return l !== hazLane; });
+        if (shiftTarget === undefined) shiftTarget = hazLane;
+      }
+      items.push({
+        x: w + 45,
+        lane: hazLane,
+        targetLane: shiftTarget,
+        shiftAtX: w * (0.56 + Math.random() * 0.16),
+        shifted: false,
+        kind: canShift ? 'bug' : '404',
+        speed: speed * (canShift ? 1.05 : 1),
+      });
+    }
+
+    // Spawn a themed pickup in the safe lane (or offset along the stream)
+    var pickupRoll = Math.random();
+    if (!shield && waveCount % 11 === 0 && pickupRoll < 0.75) {
+      items.push({ x: w + 55, lane: safeLane, targetLane: safeLane, kind: 'shield', speed: speed });
+    } else if (pickupRoll < 0.18 + lv * 0.03) {
+      items.push({ x: w + 55, lane: safeLane, targetLane: safeLane, kind: 'coffee', speed: speed });
+    } else if (pickupRoll < 0.88) {
+      items.push({ x: w + 55, lane: safeLane, targetLane: safeLane, kind: 'fish', speed: speed });
+    }
+  }
+
+  function setLane(nextLane) {
+    var clamped = Math.max(0, Math.min(2, nextLane));
+    if (clamped !== lane) {
+      lane = clamped;
+      lanePulse[lane] = 1;
+    }
+  }
+
+  function startRun() {
+    modal.classList.remove('open');
+    lane = 1;
+    playerY = laneBaseY(1);
+    playerVy = 0;
+    score = 0;
+    combo = 0;
+    shield = false;
+    invulnUntil = 0;
+    shakeMag = 0;
+    waveCount = 0;
+    lastSafeLane = 1;
+    items = [];
+    trail = [];
+    particles = [];
+    popups = [];
+    windLines = [];
+    for (var i = 0; i < 14; i++) {
+      windLines.push({ x: Math.random() * w, y: Math.random() * h, len: 36 + Math.random() * 70, spd: 180 + Math.random() * 240 });
+    }
+    startedAt = performance.now();
+    lastT = startedAt;
+    spawnTimer = 0.25;
+    scoreEl.textContent = '0';
+    levelEl.textContent = '1';
+    comboEl.textContent = 'x1';
+    timeEl.textContent = '0:00';
+    bestEl.textContent = String(readLocalBest());
+    if (capooEl) capooEl.style.display = 'block';
+    running = true;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function endRun() {
+    running = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    var elapsedSec = (performance.now() - startedAt) / 1000;
+    var tStr = fmtTime(elapsedSec);
+    var lv = currentLevel(elapsedSec);
+    var prevBest = readLocalBest();
+    saveScore(score, tStr);
+    bestEl.textContent = String(Math.max(score, prevBest));
+    modalTitle.textContent = score > prevBest && score > 0 ? 'New Personal Best!' : 'Run Complete';
+    modalSub.textContent = 'Capoo survived ' + tStr + ' through Level ' + lv + '.';
+    modalScore.textContent = String(score);
+    modalLevel.textContent = String(lv);
+    modalTime.textContent = tStr;
+    modal.classList.add('open');
+  }
+
+  function drawFish(xPos, yPos) {
+    ctx.save();
+    ctx.translate(xPos, yPos);
+    ctx.fillStyle = '#0671A4';
+    ctx.shadowColor = 'rgba(6, 113, 164, 0.28)';
+    ctx.shadowBlur = 10;
+    // Body
+    ctx.beginPath();
+    ctx.ellipse(-2, 0, 12, 7.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Tail fin
+    ctx.beginPath();
+    ctx.moveTo(8, 0);
+    ctx.lineTo(16, -6.5);
+    ctx.lineTo(16, 6.5);
+    ctx.closePath();
+    ctx.fill();
+    // Cute white eye
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(-7, -1.5, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#111827';
+    ctx.beginPath();
+    ctx.arc(-7.5, -1.5, 1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCoffee(xPos, yPos, timeSec) {
+    ctx.save();
+    ctx.translate(xPos, yPos + Math.sin(timeSec * 5 + xPos * 0.02) * 2.5);
+    ctx.shadowColor = 'rgba(202, 138, 4, 0.35)';
+    ctx.shadowBlur = 12;
+    // Cup body
+    ctx.fillStyle = '#CA8A04';
+    ctx.beginPath();
+    ctx.roundRect(-9, -6, 18, 15, [2, 2, 5, 5]);
+    ctx.fill();
+    // Cup handle
+    ctx.strokeStyle = '#CA8A04';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(9, 1, 4.5, -Math.PI / 2, Math.PI / 2);
+    ctx.stroke();
+    // Steam wisps
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(202, 138, 4, 0.7)';
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-3, -10);
+    ctx.quadraticCurveTo(-5, -13, -3, -16);
+    ctx.moveTo(3, -10);
+    ctx.quadraticCurveTo(5, -13, 3, -16);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawShieldPickup(xPos, yPos, timeSec) {
+    ctx.save();
+    ctx.translate(xPos, yPos);
+    var pulse = 1 + Math.sin(timeSec * 6) * 0.08;
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = 'rgba(26, 159, 212, 0.18)';
+    ctx.strokeStyle = '#0671A4';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Inner sparkle
+    ctx.fillStyle = '#0671A4';
+    ctx.beginPath();
+    ctx.moveTo(0, -7);
+    ctx.lineTo(2.2, -2.2);
+    ctx.lineTo(7, 0);
+    ctx.lineTo(2.2, 2.2);
+    ctx.lineTo(0, 7);
+    ctx.lineTo(-2.2, 2.2);
+    ctx.lineTo(-7, 0);
+    ctx.lineTo(-2.2, -2.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function draw404Pill(xPos, yPos) {
+    ctx.save();
+    ctx.translate(xPos, yPos);
+    ctx.shadowColor = 'rgba(220, 38, 38, 0.28)';
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = '#DC2626';
+    ctx.beginPath();
+    ctx.roundRect(-22, -13, 44, 26, 9);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 12px Poppins, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('404', 0, 0.5);
+    ctx.restore();
+  }
+
+  function drawGlitchBug(item, xPos, yPos, timeSec) {
+    // Telegraph curved shift path before shifting
+    if (!item.shifted && item.targetLane !== item.lane && item.x > item.shiftAtX) {
+      var endY = laneWaveY(item.targetLane, item.shiftAtX - 40, timeSec);
+      ctx.save();
+      ctx.setLineDash([4, 5]);
+      ctx.strokeStyle = 'rgba(147, 51, 234, 0.45)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(xPos, yPos);
+      ctx.quadraticCurveTo(item.shiftAtX, yPos, item.shiftAtX - 40, endY);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.translate(xPos, yPos);
+    ctx.shadowColor = 'rgba(147, 51, 234, 0.32)';
+    ctx.shadowBlur = 12;
+    ctx.fillStyle = '#7C3AED';
+    ctx.beginPath();
+    ctx.roundRect(-21, -13, 42, 26, 9);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '600 11px Poppins, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('BUG', 0, 0.5);
+    ctx.restore();
+  }
+
+  function loop(t) {
+    if (!running) return;
+    var dt = Math.min(0.05, (t - lastT) / 1000);
+    lastT = t;
+    var elapsedSec = (t - startedAt) / 1000;
+    var lv = currentLevel(elapsedSec);
+    timeEl.textContent = fmtTime(elapsedSec);
+    levelEl.textContent = String(lv);
+
+    var playerX = Math.max(82, Math.min(220, w * 0.21));
+    var targetY = laneWaveY(lane, playerX, elapsedSec);
+    var prevY = playerY;
+    playerY += (targetY - playerY) * Math.min(1, dt * 16);
+    playerVy = (playerY - prevY) / Math.max(0.001, dt);
+
+    // Smooth ribbon trail behind Capoo
+    trail.push({ x: playerX - 10, y: playerY + 4 });
+    if (trail.length > 34) trail.shift();
+    for (var ti = 0; ti < trail.length; ti++) trail[ti].x -= (340 + lv * 40) * dt;
+
+    // Subtle speed lines
+    for (var wi = 0; wi < windLines.length; wi++) {
+      var wl = windLines[wi];
+      wl.x -= (wl.spd + lv * 60) * dt;
+      if (wl.x + wl.len < 0) {
+        wl.x = w + 20;
+        wl.y = Math.random() * h;
+      }
+    }
+
+    for (var lp = 0; lp < 3; lp++) {
+      lanePulse[lp] = Math.max(0, lanePulse[lp] - dt * 2.8);
+    }
+
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnWave(elapsedSec);
+      spawnTimer = Math.max(0.38, 0.92 - elapsedSec * 0.0075 - (lv - 1) * 0.05);
+    }
+
+    // Update & collide items
+    for (var i = items.length - 1; i >= 0; i--) {
+      var it = items[i];
+      it.x -= it.speed * dt;
+      if (it.kind === 'bug' && !it.shifted && it.x <= it.shiftAtX) {
+        it.shifted = true;
+        it.lane = it.targetLane;
+      }
+      var iy = laneWaveY(it.lane, it.x, elapsedSec);
+      var dx = Math.abs(it.x - playerX);
+      var dy = Math.abs(iy - playerY);
+
+      if (dx < 32 && dy < 24) {
+        if (it.kind === 'fish' || it.kind === 'coffee') {
+          combo += 1;
+          var mult = comboMultiplier();
+          var basePts = it.kind === 'coffee' ? 3 : 1;
+          var gained = basePts * mult;
+          score += gained;
+          scoreEl.textContent = String(score);
+          comboEl.textContent = 'x' + mult;
+          burst(it.x, iy, it.kind === 'coffee' ? '#CA8A04' : '#0671A4', it.kind === 'coffee' ? 14 : 9);
+          addPopup(it.x, iy - 16, '+' + gained, it.kind === 'coffee' ? '#B45309' : '#0671A4');
+          items.splice(i, 1);
+          continue;
+        } else if (it.kind === 'shield') {
+          shield = true;
+          burst(it.x, iy, '#1A9FD4', 16);
+          addPopup(it.x, iy - 16, 'SHIELD!', '#0671A4');
+          items.splice(i, 1);
+          continue;
+        } else if (t > invulnUntil) {
+          if (shield) {
+            shield = false;
+            invulnUntil = t + 900;
+            shakeMag = 9;
+            burst(playerX, playerY, '#1A9FD4', 18);
+            addPopup(playerX, playerY - 24, 'BLOCKED!', '#0671A4');
+            items.splice(i, 1);
+            continue;
+          } else {
+            shakeMag = 14;
+            burst(playerX, playerY, '#DC2626', 22);
+            endRun();
+            return;
+          }
+        }
+      }
+      if (it.x < -60) {
+        if (it.kind === 'fish' || it.kind === 'coffee') {
+          combo = 0;
+          comboEl.textContent = 'x1';
+        }
+        items.splice(i, 1);
+      }
+    }
+
+    // Update particles & popups
+    for (var pi = particles.length - 1; pi >= 0; pi--) {
+      var p = particles[pi];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(pi, 1);
+    }
+    for (var fi = popups.length - 1; fi >= 0; fi--) {
+      var pop = popups[fi];
+      pop.y -= 42 * dt;
+      pop.life -= dt;
+      if (pop.life <= 0) popups.splice(fi, 1);
+    }
+    shakeMag = Math.max(0, shakeMag - dt * 36);
+
+    // Render frame
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    if (shakeMag > 0.2) {
+      ctx.translate((Math.random() - 0.5) * shakeMag, (Math.random() - 0.5) * shakeMag);
+    }
+
+    // Background wind lines
+    ctx.strokeStyle = 'rgba(6, 113, 164, 0.08)';
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    for (var wj = 0; wj < windLines.length; wj++) {
+      var line = windLines[wj];
+      ctx.beginPath();
+      ctx.moveTo(line.x, line.y);
+      ctx.lineTo(line.x + line.len, line.y);
+      ctx.stroke();
+    }
+
+    // 3 fluid waving stream tracks
+    for (var li = 0; li < 3; li++) {
+      var isActive = li === lane;
+      var pulseBoost = lanePulse[li];
+      ctx.beginPath();
+      var step = 24;
+      for (var sx = 0; sx <= w + step; sx += step) {
+        var sy = laneWaveY(li, sx, elapsedSec);
+        if (sx === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.strokeStyle = isActive
+        ? 'rgba(6, 113, 164, ' + (0.28 + pulseBoost * 0.22).toFixed(2) + ')'
+        : 'rgba(6, 113, 164, 0.13)';
+      ctx.lineWidth = isActive ? 2.4 + pulseBoost * 1.4 : 1.4;
+      ctx.stroke();
+    }
+
+    // Smooth curved flow ribbon behind Capoo
+    if (trail.length > 2) {
+      for (var k = 1; k < trail.length; k++) {
+        var alpha = (k / trail.length) * 0.36;
+        ctx.beginPath();
+        ctx.moveTo(trail[k - 1].x, trail[k - 1].y);
+        ctx.lineTo(trail[k].x, trail[k].y);
+        ctx.strokeStyle = shield
+          ? 'rgba(26, 159, 212, ' + (alpha * 1.4).toFixed(2) + ')'
+          : 'rgba(6, 113, 164, ' + alpha.toFixed(2) + ')';
+        ctx.lineWidth = 2 + (k / trail.length) * 4;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+    }
+
+    // Shield bubble around Capoo
+    if (shield) {
+      ctx.save();
+      ctx.translate(playerX, playerY);
+      ctx.fillStyle = 'rgba(26, 159, 212, 0.14)';
+      ctx.strokeStyle = 'rgba(6, 113, 164, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 34, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw themed items
+    for (var j = 0; j < items.length; j++) {
+      var item = items[j];
+      var yPos = laneWaveY(item.lane, item.x, elapsedSec);
+      if (item.kind === 'fish') drawFish(item.x, yPos);
+      else if (item.kind === 'coffee') drawCoffee(item.x, yPos, elapsedSec);
+      else if (item.kind === 'shield') drawShieldPickup(item.x, yPos, elapsedSec);
+      else if (item.kind === 'bug') drawGlitchBug(item, item.x, yPos, elapsedSec);
+      else draw404Pill(item.x, yPos);
+    }
+
+    // Particles
+    for (var pj = 0; pj < particles.length; pj++) {
+      var pt = particles[pj];
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Floating score popups
+    ctx.font = '600 13px Poppins, sans-serif';
+    ctx.textAlign = 'center';
+    for (var fj = 0; fj < popups.length; fj++) {
+      var pp = popups[fj];
+      ctx.globalAlpha = Math.max(0, pp.life / pp.maxLife);
+      ctx.fillStyle = pp.color;
+      ctx.fillText(pp.text, pp.x, pp.y);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    // Sync animated Capoo GIF sprite
+    if (capooEl) {
+      var tilt = Math.max(-16, Math.min(16, playerVy * 0.032));
+      var blink = t < invulnUntil && Math.floor(t / 80) % 2 === 0 ? 0.45 : 1;
+      capooEl.style.opacity = String(blink);
+      capooEl.style.transform =
+        'translate3d(' + (playerX - 29).toFixed(1) + 'px, ' + (playerY - 26).toFixed(1) + 'px, 0) rotate(' + tilt.toFixed(1) + 'deg)';
+    }
+
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function openRunner() {
+    overlay.classList.add('open');
+    document.body.style.overflow = 'hidden';
+    resize();
+    startRun();
+  }
+
+  function closeRunner() {
+    running = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    overlay.classList.remove('open');
+    modal.classList.remove('open');
+    document.body.style.overflow = '';
+  }
+
+  document.getElementById('open-runner').addEventListener('click', openRunner);
+  document.getElementById('runner-exit').addEventListener('click', closeRunner);
+  document.getElementById('runner-close').addEventListener('click', closeRunner);
+  document.getElementById('runner-again').addEventListener('click', startRun);
+
+  window.addEventListener('resize', function () {
+    if (overlay.classList.contains('open')) resize();
+  });
+
+  window.addEventListener('keydown', function (e) {
+    if (!overlay.classList.contains('open')) return;
+    if (e.key === 'Escape') { closeRunner(); return; }
+    if (!running && (e.key === ' ' || e.key === 'Enter')) {
+      e.preventDefault();
+      startRun();
+      return;
+    }
+    if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+      e.preventDefault();
+      setLane(lane - 1);
+    } else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+      e.preventDefault();
+      setLane(lane + 1);
+    }
+  });
+
+  canvas.addEventListener('pointerdown', function (e) {
+    if (!running) return;
+    pointerStartY = e.clientY;
+    var rect = canvas.getBoundingClientRect();
+    var py = e.clientY - rect.top;
+    var bestLane = 0, bestDist = Infinity;
+    for (var l = 0; l < 3; l++) {
+      var d = Math.abs(py - laneBaseY(l));
+      if (d < bestDist) { bestDist = d; bestLane = l; }
+    }
+    setLane(bestLane);
+  });
+
+  canvas.addEventListener('pointermove', function (e) {
+    if (!running || pointerStartY === null) return;
+    var delta = e.clientY - pointerStartY;
+    if (Math.abs(delta) > 34) {
+      setLane(lane + (delta > 0 ? 1 : -1));
+      pointerStartY = e.clientY;
+    }
+  });
+
+  window.addEventListener('pointerup', function () { pointerStartY = null; });
+
+  if (new URLSearchParams(window.location.search).get('play') === '1') {
+    openRunner();
+  }
+})();

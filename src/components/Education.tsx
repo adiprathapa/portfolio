@@ -194,9 +194,9 @@ export function Education() {
       className="education-section relative"
       style={{
         background: isMobile
-          ? `linear-gradient(to bottom, ${SURFACE.page} 0%, ${SURFACE.tint} 64px, ${SURFACE.tint} 100%)`
+          ? SURFACE.tint
           : `linear-gradient(to bottom, ${SURFACE.page} 0%, ${SURFACE.page} calc(clamp(11rem, 24vh, 20rem) - 61px), ${SURFACE.tint} calc(clamp(11rem, 24vh, 20rem) - 61px), ${SURFACE.tint} 100%)`,
-        paddingTop: isMobile ? 'clamp(6rem, 13vh, 10rem)' : 'clamp(11rem, 24vh, 20rem)',
+        paddingTop: isMobile ? 'clamp(4rem, 9vh, 6rem)' : 'clamp(11rem, 24vh, 20rem)',
         paddingBottom: 'clamp(7rem, 12vh, 10rem)',
       }}
     >

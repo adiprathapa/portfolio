@@ -177,8 +177,23 @@ function InteractiveCup({
 
     let raf = 0
     let tick = 0
+    let lastScrollY = window.scrollY
     const leftD = new Float32Array(COLS)
     const rightD = new Float32Array(COLS)
+
+    const onWindowScroll = () => {
+      const sy = window.scrollY
+      const dy = sy - lastScrollY
+      lastScrollY = sy
+      if (Math.abs(dy) < 0.5) return
+      const sim = simRef.current
+      const clamped = Math.max(-24, Math.min(24, dy))
+      for (let i = 0; i < COLS; i++) {
+        const t = i / (COLS - 1) - 0.5
+        sim.v[i] += t * clamped * 0.28 + Math.sin(i * 0.45) * Math.abs(clamped) * 0.06
+      }
+    }
+    window.addEventListener('scroll', onWindowScroll, { passive: true })
 
     const step = () => {
       tick += 0.045
@@ -316,7 +331,10 @@ function InteractiveCup({
     }
 
     raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('scroll', onWindowScroll)
+    }
   }, [reduceMotion])
 
   const projectToSvg = (clientX: number, clientY: number) => {
@@ -401,6 +419,7 @@ function InteractiveCup({
           rotateX: reduceMotion ? 0 : rotateX,
           rotateY: reduceMotion ? 0 : rotateY,
           transformStyle: 'preserve-3d',
+          touchAction: 'pan-y',
         }}
         whileHover={reduceMotion ? undefined : { scale: 1.02 }}
         whileTap={reduceMotion ? undefined : { scale: 0.975 }}
@@ -617,8 +636,8 @@ export function SupportPage() {
   const cupWord = cups === 1 ? palette.label : palette.plural
 
   return (
-    <div className="mx-auto flex min-h-[calc(100svh-10rem)] max-w-7xl flex-col justify-center px-6">
-      <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
+    <div className="mx-auto flex min-h-[calc(100svh-10rem)] max-w-7xl flex-col justify-center px-6 pb-8 pt-6 lg:py-0">
+      <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-16">
         <div className="lg:col-span-6">
           <a
             href="/"
@@ -644,9 +663,9 @@ export function SupportPage() {
           </p>
 
           {/* Drink + cup selector */}
-          <div className="mt-8 flex flex-wrap items-center gap-3">
+          <div className="mt-7 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
             <div
-              className="inline-flex rounded-xl p-1"
+              className="grid grid-cols-2 rounded-xl p-1 sm:inline-flex"
               style={{ backgroundColor: 'rgba(255, 255, 255, 0.6)', border: `1px solid ${PRIMARY.a15}` }}
               role="group"
               aria-label="Choose drink"
@@ -658,7 +677,7 @@ export function SupportPage() {
                     key={option}
                     type="button"
                     onClick={() => setDrink(option)}
-                    className="min-w-[82px] cursor-pointer rounded-lg px-3.5 py-1.5 text-center text-sm font-medium capitalize transition-colors"
+                    className="cursor-pointer rounded-lg px-2.5 py-1.5 text-center text-sm font-medium capitalize transition-colors sm:min-w-[82px] sm:px-3.5"
                     style={{
                       backgroundColor: active ? COLOR.primary : 'transparent',
                       color: active ? COLOR.white : COLOR.body,
@@ -671,7 +690,7 @@ export function SupportPage() {
             </div>
 
             <div
-              className="inline-flex items-center gap-1.5 rounded-xl p-1"
+              className="grid grid-cols-3 items-center gap-1 rounded-xl p-1 sm:inline-flex sm:gap-1.5"
               style={{ backgroundColor: 'rgba(255, 255, 255, 0.6)', border: `1px solid ${PRIMARY.a15}` }}
               role="group"
               aria-label="Number of cups"
@@ -683,7 +702,7 @@ export function SupportPage() {
                     key={count}
                     type="button"
                     onClick={() => setCups(count)}
-                    className="cursor-pointer rounded-lg px-3 py-1.5 text-sm font-medium transition-colors"
+                    className="cursor-pointer rounded-lg px-2 py-1.5 text-center text-sm font-medium transition-colors sm:px-3"
                     style={{
                       backgroundColor: active ? COLOR.primary : 'transparent',
                       color: active ? COLOR.white : COLOR.body,
@@ -696,13 +715,13 @@ export function SupportPage() {
             </div>
           </div>
 
-          <div className="mt-7 flex flex-wrap items-center gap-3">
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:mt-7 sm:flex sm:flex-wrap sm:items-center">
             <a
               href={SITE.buyMeACoffee}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => posthog?.capture('support_bmc_clicked', { drink, cups })}
-              className="group inline-flex min-w-[186px] items-center justify-center gap-2 rounded-xl border border-transparent px-5 py-3 font-medium tabular-nums transition-colors"
+              className="group inline-flex items-center justify-center gap-1.5 rounded-xl border border-transparent px-3 py-3 text-sm font-medium whitespace-nowrap tabular-nums transition-colors sm:min-w-[186px] sm:gap-2 sm:px-5 sm:text-base"
               style={{ backgroundColor: COLOR.primary, color: COLOR.white, boxShadow: SHADOW.button }}
               onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#055a84' }}
               onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = COLOR.primary }}
@@ -717,7 +736,7 @@ export function SupportPage() {
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => posthog?.capture('support_github_clicked')}
-              className="group inline-flex min-w-[186px] items-center justify-center gap-2 rounded-xl border border-primary/25 bg-white/60 px-5 py-3 font-medium text-primary transition-all duration-200 hover:border-primary/45 hover:bg-white/85"
+              className="group inline-flex items-center justify-center gap-1.5 rounded-xl border border-primary/25 bg-white/60 px-3 py-3 text-sm font-medium whitespace-nowrap text-primary transition-all duration-200 hover:border-primary/45 hover:bg-white/85 sm:min-w-[186px] sm:gap-2 sm:px-5 sm:text-base"
             >
               <svg
                 width="16"
@@ -728,7 +747,7 @@ export function SupportPage() {
                 strokeWidth="2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="transition-transform duration-200 group-hover:scale-110 group-hover:fill-primary/20"
+                className="shrink-0 transition-transform duration-200 group-hover:scale-110 group-hover:fill-primary/20"
                 aria-hidden="true"
               >
                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />

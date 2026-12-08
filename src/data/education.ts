@@ -22,7 +22,7 @@ export const education: EducationItem[] = [
     location: 'Ithaca, NY',
     description: 'College of Arts and Sciences and Ann S. Bowers College of Computing and Information Science, minor in Artificial Intelligence.',
     bullets: [
-      'Data Structures, Object-Oriented Programming, Functional Programming and Data Structures, Networks II: Market Design, Discrete Math, Python Design and Development, Calculus 1, Calculus 2, Linear Algebra for Data Science',
+      'Object-Oriented Programming, Functional Programming and Data Structures, Networks II: Market Design, Discrete Math, Python Design and Development, Calculus 1, Calculus 2, Linear Algebra for Data Science',
       'Cornell Data & Strategy, Cornell Custom Silicon Systems, Cornell Arts & Sciences Ambassador, Association for Computer Science Undergraduates, Claude Builders Club, Matcha Club',
     ],
     summary: 'Pursuing a B.A. in Computer Science with a minor in AI at Cornell University.',

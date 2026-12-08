@@ -245,6 +245,13 @@ export function MemoryMatch({ onClose, onConveyorGame }: { onClose: () => void; 
                   Change Difficulty
                 </PillButton>
               </div>
+              <a
+                href="/arcade?game=memory"
+                className="mt-3.5 text-xs underline decoration-[#0671A4]/40 underline-offset-2 transition-opacity hover:opacity-70"
+                style={{ color: COLOR.primary }}
+              >
+                View Arcade leaderboard
+              </a>
             </motion.div>
           )}
         </AnimatePresence>

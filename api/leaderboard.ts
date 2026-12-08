@@ -4,7 +4,7 @@
  * otherwise responds cleanly with `{ mode: 'local', entries: [] }`.
  */
 
-type GameId = 'snake' | 'memory' | 'stickers'
+type GameId = 'snake' | 'memory' | 'stickers' | 'throw'
 
 interface StoredEntry {
   id: string
@@ -28,8 +28,8 @@ interface ResLike {
   setHeader: (name: string, value: string) => void
 }
 
-const VALID_GAMES = new Set<GameId>(['snake', 'memory', 'stickers'])
-const HIGHER_IS_BETTER: Record<GameId, boolean> = { snake: true, memory: false, stickers: true }
+const VALID_GAMES = new Set<GameId>(['snake', 'memory', 'stickers', 'throw'])
+const HIGHER_IS_BETTER: Record<GameId, boolean> = { snake: true, memory: false, stickers: true, throw: true }
 const MAX_ENTRIES = 15
 
 function redisConfig() {

@@ -86,6 +86,13 @@ function Results({ game }: { game: Game }) {
         </PillButton>
         <PillButton variant="soft" className="px-4 py-2" onClick={game.exit}>Exit</PillButton>
       </div>
+      <a
+        href="/arcade?game=stickers"
+        className="mt-1 text-xs underline decoration-[#0671A4]/40 underline-offset-2 transition-opacity hover:opacity-70"
+        style={{ color: COLOR.primary }}
+      >
+        View Arcade leaderboard
+      </a>
     </div>
   )
 }

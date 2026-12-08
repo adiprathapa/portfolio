@@ -225,6 +225,14 @@ export function GithubHeatmap() {
                         Exit
                       </PillButton>
                     </div>
+                    <a
+                      href="/arcade?game=snake"
+                      onClick={(e) => e.stopPropagation()}
+                      className="mt-2.5 text-xs underline decoration-[#0671A4]/40 underline-offset-2 transition-opacity hover:opacity-70"
+                      style={{ color: COLOR.primary }}
+                    >
+                      View Arcade leaderboard
+                    </a>
                   </div>
                 )}
               </div>

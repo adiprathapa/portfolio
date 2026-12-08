@@ -11,6 +11,7 @@ import { warmDocument } from '../lib/prefetch'
 import { scrollToSection } from '../lib/scrollToSection'
 import { announceHomeSectionNavigation } from '../lib/homeSectionNavigation'
 import { openEducation } from '../lib/openEducation'
+import { recordArcadeScore } from '../lib/arcadeScores'
 import { PRIMARY, TEXT } from '../lib/theme'
 import { useInView } from '../hooks/useInView'
 
@@ -97,6 +98,7 @@ export function About() {
 
   const handleThrowSpeed = useCallback((speed: number) => {
     setLastThrow({ speed, message: throwMessage(speed) })
+    recordArcadeScore('throw', Math.round(speed))
   }, [])
 
   const registerActions = useCallback(
@@ -267,7 +269,19 @@ export function About() {
             }
           >
             <DragHintIcon />
-            {lastThrow ? `${lastThrow.message}, ${lastThrow.speed.toLocaleString()} px/s` : 'Drag to throw'}
+            {lastThrow ? (
+              <>
+                <span>{`${lastThrow.message}, ${lastThrow.speed.toLocaleString()} px/s`}</span>
+                <a
+                  href={`${SITE.arcade}?game=throw`}
+                  className="underline decoration-[#0671A4]/40 underline-offset-2 transition-opacity hover:opacity-75"
+                >
+                  Arcade
+                </a>
+              </>
+            ) : (
+              'Drag to throw'
+            )}
           </motion.p>
         </motion.div>
       </motion.div>

@@ -173,9 +173,19 @@ export function ExperienceCarouselCard({ item, isActive, onClick, paused, rotati
               <CardBody item={item} variant="carousel" />
             </motion.div>
           ) : (
-            <p className="leading-relaxed" style={{ color: WHITE_88, textShadow: '0 1px 3px rgba(0,0,0,0.4)', fontSize: TEXT.body }}>
-              {item.description}
-            </p>
+            <div style={{ opacity: 0.9 }}>
+              {item.duration && (
+                <p className={TYPOGRAPHY.carousel.duration} style={{ color: WHITE_80, letterSpacing: '0.05em' }}>
+                  {item.duration}
+                </p>
+              )}
+              <h3 className={TYPOGRAPHY.carousel.role} style={{ color: COLOR.white, textShadow: '0 1px 4px rgba(0,0,0,0.35)', fontSize: TEXT.h3 }}>
+                {item.role}
+              </h3>
+              <p className="mt-2 leading-relaxed" style={{ color: WHITE_88, textShadow: '0 1px 3px rgba(0,0,0,0.4)', fontSize: TEXT.body }}>
+                {item.description}
+              </p>
+            </div>
           )}
         </div>
       </div>

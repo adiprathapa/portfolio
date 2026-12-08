@@ -752,9 +752,20 @@ h1, h2, h3, h4, h5, h6 {
     gap: clamp(3.5rem, 5.5vw, 5.5rem);
   }
 
-  .video-footer__clock-dial {
+  .video-footer__clock-face,
+  .video-footer__clock-dial,
+  .video-footer__clock-digital {
     width: 124px;
     height: 124px;
+  }
+
+  .video-footer__clock-time {
+    font-size: 1.35rem;
+  }
+
+  .video-footer__clock-period,
+  .video-footer__clock-sub {
+    font-size: 0.72rem;
   }
 
   .video-footer__clock-city {

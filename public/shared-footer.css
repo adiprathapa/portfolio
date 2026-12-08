@@ -217,14 +217,14 @@
   .video-footer__clocks {
     flex: 0 0 auto;
     width: auto;
-    grid-template-columns: repeat(3, 118px);
+    grid-template-columns: repeat(3, 124px);
     justify-items: center;
-    gap: clamp(3rem, 4.5vw, 4.5rem);
+    gap: clamp(3.5rem, 5.5vw, 5.5rem);
   }
 
   .video-footer__clock-dial {
-    width: 118px;
-    height: 118px;
+    width: 124px;
+    height: 124px;
   }
 
   .video-footer__clock-city {
@@ -232,7 +232,7 @@
   }
 
   .video-footer__columns {
-    gap: clamp(3rem, 4.5vw, 4.5rem);
+    gap: clamp(3.5rem, 5.5vw, 5.5rem);
   }
 
   .video-footer__columns nav,

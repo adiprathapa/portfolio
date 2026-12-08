@@ -1,11 +1,12 @@
-import { useCallback, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ProjectMarquee } from './about/ProjectMarquee'
 import { GithubHeatmap } from './GithubHeatmap'
-import { MemoryMatch } from './games/MemoryMatch'
-import { ConveyorMatchGame } from './games/ConveyorMatchGame'
 import { ArrowIcon, CloseIcon } from './ui/icons'
 import { projects } from '../data/projects'
+
+const MemoryMatch = lazy(() => import('./games/MemoryMatch').then((m) => ({ default: m.MemoryMatch })))
+const ConveyorMatchGame = lazy(() => import('./games/ConveyorMatchGame').then((m) => ({ default: m.ConveyorMatchGame })))
 import { posthog } from '../lib/analytics'
 import { warmDocument } from '../lib/prefetch'
 import { COLOR, PRIMARY, SURFACE, TEXT } from '../lib/theme'
@@ -164,7 +165,9 @@ export function ProjectsIntro() {
 
       <AnimatePresence>
         {showMemoryGame && (
-          <MemoryMatch onClose={() => setShowMemoryGame(false)} onConveyorGame={startConveyorGame} />
+          <Suspense fallback={null}>
+            <MemoryMatch onClose={() => setShowMemoryGame(false)} onConveyorGame={startConveyorGame} />
+          </Suspense>
         )}
       </AnimatePresence>
 
@@ -219,7 +222,11 @@ export function ProjectsIntro() {
               pointerEvents: conveyorActive ? 'auto' : 'none',
             }}
           >
-            <ConveyorMatchGame key={conveyorKey} onClose={endConveyorGame} />
+            {conveyorActive && (
+              <Suspense fallback={null}>
+                <ConveyorMatchGame key={conveyorKey} onClose={endConveyorGame} />
+              </Suspense>
+            )}
           </motion.div>
         </motion.div>
       </div>

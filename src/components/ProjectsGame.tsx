@@ -569,7 +569,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       runScrollAnimation(t)
 
       const slug = PROJECT_SLUGS[cardIdx.current]
-      const words = wordRects().filter((w) => w.key === slug).sort((a, b) => a.top - b.top)
+      const words = wordRects(slug).sort((a, b) => a.top - b.top)
 
       if (phaseRef.current !== 'playing') {
         renderFx(dt, t, slug, words)
@@ -650,7 +650,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
         top: y.current,
         bottom: y.current + CAPOO_H,
       }
-      for (const flag of flagRects().filter((f) => f.key === slug)) {
+      for (const flag of flagRects(slug)) {
         if (capooBox.right < flag.left || capooBox.left > flag.right) continue
         if (capooBox.bottom < flag.top || capooBox.top > flag.bottom) continue
         if (!reachedFlags.current.has(flag.key)) {

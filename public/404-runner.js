@@ -281,8 +281,12 @@
     ctx.save();
     ctx.translate(xPos, yPos);
     ctx.fillStyle = '#0671A4';
-    ctx.shadowColor = 'rgba(6, 113, 164, 0.28)';
-    ctx.shadowBlur = 10;
+    // Soft outer halo instead of GPU-stalling shadowBlur
+    ctx.fillStyle = 'rgba(6, 113, 164, 0.14)';
+    ctx.beginPath();
+    ctx.ellipse(2, 0, 17, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0671A4';
     // Body
     ctx.beginPath();
     ctx.ellipse(-2, 0, 12, 7.5, 0, 0, Math.PI * 2);
@@ -295,7 +299,6 @@
     ctx.closePath();
     ctx.fill();
     // Cute white eye
-    ctx.shadowBlur = 0;
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(-7, -1.5, 2.1, 0, Math.PI * 2);
@@ -310,8 +313,10 @@
   function drawCoffee(xPos, yPos, timeSec) {
     ctx.save();
     ctx.translate(xPos, yPos + Math.sin(timeSec * 5 + xPos * 0.02) * 2.5);
-    ctx.shadowColor = 'rgba(202, 138, 4, 0.35)';
-    ctx.shadowBlur = 12;
+    ctx.fillStyle = 'rgba(202, 138, 4, 0.16)';
+    ctx.beginPath();
+    ctx.arc(0, 1, 18, 0, Math.PI * 2);
+    ctx.fill();
     // Cup body
     ctx.fillStyle = '#CA8A04';
     ctx.beginPath();
@@ -368,8 +373,10 @@
   function draw404Pill(xPos, yPos) {
     ctx.save();
     ctx.translate(xPos, yPos);
-    ctx.shadowColor = 'rgba(220, 38, 38, 0.28)';
-    ctx.shadowBlur = 12;
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.14)';
+    ctx.beginPath();
+    ctx.roundRect(-25, -16, 50, 32, 12);
+    ctx.fill();
     ctx.fillStyle = '#DC2626';
     ctx.beginPath();
     ctx.roundRect(-22, -13, 44, 26, 9);
@@ -399,8 +406,10 @@
     }
     ctx.save();
     ctx.translate(xPos, yPos);
-    ctx.shadowColor = 'rgba(147, 51, 234, 0.32)';
-    ctx.shadowBlur = 12;
+    ctx.fillStyle = 'rgba(147, 51, 234, 0.16)';
+    ctx.beginPath();
+    ctx.roundRect(-24, -16, 48, 32, 12);
+    ctx.fill();
     ctx.fillStyle = '#7C3AED';
     ctx.beginPath();
     ctx.roundRect(-21, -13, 42, 26, 9);

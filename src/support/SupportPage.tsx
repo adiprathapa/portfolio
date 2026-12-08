@@ -406,9 +406,20 @@ function InteractiveCup({
       raf = requestAnimationFrame(step)
     }
 
+    const onVisibility = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(raf)
+        raf = 0
+      } else if (!raf) {
+        raf = requestAnimationFrame(step)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+
     raf = requestAnimationFrame(step)
     return () => {
       cancelAnimationFrame(raf)
+      document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('scroll', onWindowScroll)
     }
   }, [reduceMotion])

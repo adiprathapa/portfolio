@@ -1,11 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { motion, useMotionValueEvent, useScroll, useTransform, type MotionValue } from 'framer-motion'
 import { ProjectStackCard } from './ui/project-stack-card'
 import { ArrowIcon } from './ui/icons'
 import { Experience } from './Experience'
 import { Education } from './Education'
-import { ProjectsGame } from './ProjectsGame'
 import { featuredProjects, type Project } from '../data/projects'
+
+const ProjectsGame = lazy(() => import('./ProjectsGame').then((m) => ({ default: m.ProjectsGame })))
 import { HOME_SECTION_NAVIGATION_EVENT } from '../lib/homeSectionNavigation'
 import { stackCardY } from '../lib/projectStack'
 import { posthog } from '../lib/analytics'
@@ -192,7 +193,11 @@ export function Projects() {
 
   return (
     <>
-    {playingPlatformer && <ProjectsGame onExit={() => setPlayingPlatformer(false)} />}
+    {playingPlatformer && (
+      <Suspense fallback={null}>
+        <ProjectsGame onExit={() => setPlayingPlatformer(false)} />
+      </Suspense>
+    )}
     <div id="projects-rail" ref={containerRef} className="relative" style={{ height: sectionHeight, zIndex: 5, ...(isMobile ? {} : { backgroundColor: SURFACE.tint }) }}>
       <section id="projects" className="sticky top-16 h-[calc(100vh-4rem)] lg:top-0 lg:h-screen pt-[var(--project-sticky-pt)] px-6" style={{ clipPath: `inset(-200px 0px ${isMobile ? '-420px' : '-600px'} 0px)` }}>
         {/* Phase 2 wrapper: scrolls cards + Experience up together after

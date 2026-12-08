@@ -62,8 +62,10 @@ function collectRects(selector: string, dataKey: 'gameWord' | 'cardFlag'): Rect[
   return out
 }
 
-export const wordRects = () => collectRects('[data-game-word]', 'gameWord')
-export const flagRects = () => collectRects('[data-card-flag]', 'cardFlag')
+export const wordRects = (slug?: string) =>
+  collectRects(slug ? `[data-game-word="${slug}"]` : '[data-game-word]', 'gameWord')
+export const flagRects = (slug?: string) =>
+  collectRects(slug ? `[data-card-flag="${slug}"]` : '[data-card-flag]', 'cardFlag')
 
 export function findCard(slug: string) {
   return document.querySelector<HTMLElement>(`[data-project-card="${slug}"]`)

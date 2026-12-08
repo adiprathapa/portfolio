@@ -82,8 +82,9 @@ function readStickyPtPx() {
 }
 
 /** Gap between the last card and the Experience heading that follows it. */
-const EXPERIENCE_GAP = 96
+const EXPERIENCE_GAP = 104
 const FALLBACK_EXPERIENCE_H = 550
+const PLATFORMER_ROW_H = 44
 
 function fallbackCardHeight(mobile: boolean) {
   return mobile ? clamp(window.innerHeight * 0.52, 360, 470) : 500
@@ -96,7 +97,7 @@ function cardSpacing(cardH: number, mobile: boolean) {
 
 /** How far Experience extends past the viewport once the cards have landed. */
 function experienceOverflow(cardH: number, experienceH: number, stickyPt: number) {
-  return Math.max(0, stickyPt + cardH + EXPERIENCE_GAP + experienceH - window.innerHeight)
+  return Math.max(0, stickyPt + PLATFORMER_ROW_H + cardH + EXPERIENCE_GAP + experienceH - window.innerHeight)
 }
 
 /** Pure CSS sticky card stack for mobile: 0 JS per scroll frame, 120Hz compositor-native. */
@@ -275,52 +276,54 @@ function DesktopProjectsRail({
                 <span>Platformer</span>
               </button>
             </div>
-            <div className="relative z-[3]" style={{ maxWidth: 1280, marginLeft: 'auto', marginRight: 'auto', height: 500, overflow: 'visible' }}>
-              {featuredProjects.map((project, i) => (
-                <StackCard
-                  key={project.slug}
-                  project={project}
-                  index={i}
-                  cardProgress={cardProgress}
-                  lastY={lastY}
-                  spacing={spacing}
-                  stagger={stagger}
-                  interactive
-                />
-              ))}
-            </div>
-            <motion.div
-              className="pointer-events-none absolute inset-x-0 top-0 flex justify-center"
-              style={{ y: seeAllY, zIndex: cardCount + 1, willChange: 'transform' }}
-            >
-              <a
-                href="/projects/"
-                className="group pointer-events-auto inline-flex items-center gap-1.5 rounded-xl bg-[#0671A4] px-5 py-2.5 text-base font-medium transition-colors hover:bg-[#055a84]"
-                style={{ color: COLOR.white, border: '2px solid transparent' }}
-                onMouseEnter={warmProjects}
-                onFocus={warmProjects}
-                onTouchStart={warmProjects}
-                onClick={() => posthog?.capture('projects_index_link_clicked', { source: 'home_stack_button' })}
-              >
-                <span>See all projects</span>
-                <ArrowIcon />
-              </a>
-            </motion.div>
-            <motion.div
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: '-1.5rem',
-                right: '-1.5rem',
-                y: experienceInsideY,
-                zIndex: cardCount + 1,
-                willChange: 'transform',
-              }}
-            >
-              <div ref={experienceRef}>
-                <Experience />
+            <div className="relative">
+              <div className="relative z-[3]" style={{ maxWidth: 1280, marginLeft: 'auto', marginRight: 'auto', height: 500, overflow: 'visible' }}>
+                {featuredProjects.map((project, i) => (
+                  <StackCard
+                    key={project.slug}
+                    project={project}
+                    index={i}
+                    cardProgress={cardProgress}
+                    lastY={lastY}
+                    spacing={spacing}
+                    stagger={stagger}
+                    interactive
+                  />
+                ))}
               </div>
-            </motion.div>
+              <motion.div
+                className="pointer-events-none absolute inset-x-0 top-0 flex justify-center"
+                style={{ y: seeAllY, zIndex: cardCount + 1, willChange: 'transform' }}
+              >
+                <a
+                  href="/projects/"
+                  className="group pointer-events-auto inline-flex items-center gap-1.5 rounded-xl bg-[#0671A4] px-5 py-2.5 text-base font-medium transition-colors hover:bg-[#055a84]"
+                  style={{ color: COLOR.white, border: '2px solid transparent' }}
+                  onMouseEnter={warmProjects}
+                  onFocus={warmProjects}
+                  onTouchStart={warmProjects}
+                  onClick={() => posthog?.capture('projects_index_link_clicked', { source: 'home_stack_button' })}
+                >
+                  <span>See all projects</span>
+                  <ArrowIcon />
+                </a>
+              </motion.div>
+              <motion.div
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: '-1.5rem',
+                  right: '-1.5rem',
+                  y: experienceInsideY,
+                  zIndex: cardCount + 1,
+                  willChange: 'transform',
+                }}
+              >
+                <div ref={experienceRef}>
+                  <Experience />
+                </div>
+              </motion.div>
+            </div>
           </motion.div>
           <div
             ref={cardHProbeRef}

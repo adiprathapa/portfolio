@@ -13,8 +13,8 @@ interface AnimatedGradientBackgroundProps {
   active?: boolean
 }
 
-const FLUID_IDLE_TIMEOUT_MS = 3500
-const FLUID_FADE_START_MS = 2500
+const FLUID_IDLE_TIMEOUT_MS = 2800
+const FLUID_FADE_START_MS = 1600
 const AMBIENT_FRAME_INTERVAL_MS = 1000 / 30
 
 const BLOB_META = [
@@ -118,7 +118,7 @@ void main() {
     float speed = length(vC);
 
     // Subtle velocity-driven UV refraction with soft saturation
-    float refractGain = 0.00055 / (1.0 + speed * 0.014);
+    float refractGain = 0.00028 / (1.0 + speed * 0.02);
     vec2 offset = vec2(vC.x, -vC.y) * refractGain * u_fluidStrength;
     sampleUv = clamp(v_uv + offset, vec2(0.0), vec2(1.0));
 
@@ -128,22 +128,22 @@ void main() {
     float sT = length(SAMPLE(u_velocity, fUv + vec2(0.0, u_velTexelSize.y)).xy);
     float sB = length(SAMPLE(u_velocity, fUv - vec2(0.0, u_velTexelSize.y)).xy);
 
-    float hL = log(1.0 + sL * 0.07);
-    float hR = log(1.0 + sR * 0.07);
-    float hT = log(1.0 + sT * 0.07);
-    float hB = log(1.0 + sB * 0.07);
+    float hL = log(1.0 + sL * 0.05);
+    float hR = log(1.0 + sR * 0.05);
+    float hT = log(1.0 + sT * 0.05);
+    float hB = log(1.0 + sB * 0.05);
 
     vec2 grad = vec2(hR - hL, hT - hB) * 0.5;
-    vec3 normal = normalize(vec3(-grad.x * 1.45, -grad.y * 1.45, 1.0));
+    vec3 normal = normalize(vec3(-grad.x * 0.85, -grad.y * 0.85, 1.0));
     vec3 lightDir = normalize(vec3(-0.42, 0.52, 1.0));
     vec3 halfVec = normalize(lightDir + vec3(0.0, 0.0, 1.0));
 
-    float spec = pow(max(dot(normal, halfVec), 0.0), 16.0);
-    float baseSpec = pow(max(dot(vec3(0.0, 0.0, 1.0), halfVec), 0.0), 16.0);
-    float energyMask = smoothstep(0.0, 0.35, log(1.0 + speed * 0.07)) * u_fluidStrength;
+    float spec = pow(max(dot(normal, halfVec), 0.0), 18.0);
+    float baseSpec = pow(max(dot(vec3(0.0, 0.0, 1.0), halfVec), 0.0), 18.0);
+    float energyMask = smoothstep(0.0, 0.4, log(1.0 + speed * 0.05)) * u_fluidStrength;
 
-    causticHighlight = max(spec - baseSpec, 0.0) * 0.16 * energyMask;
-    causticShade = (dot(normal, lightDir) - lightDir.z) * 0.045 * energyMask;
+    causticHighlight = max(spec - baseSpec, 0.0) * 0.075 * energyMask;
+    causticShade = (dot(normal, lightDir) - lightDir.z) * 0.022 * energyMask;
   }
 
   // Base 135deg gradient blended in Oklab
@@ -426,11 +426,14 @@ export function AnimatedGradientBackground({
       if (aspect > 1) dy /= aspect
 
       if (Math.abs(dx) > 0 || Math.abs(dy) > 0) {
-        pointer.deltaX = dx
-        pointer.deltaY = dy
+        pointer.deltaX = Math.max(-0.08, Math.min(0.08, pointer.deltaX + dx))
+        pointer.deltaY = Math.max(-0.08, Math.min(0.08, pointer.deltaY + dy))
         pointer.moved = true
-        lastInteractionTime = performance.now()
-        lastFluidTime = lastInteractionTime
+        const now = performance.now()
+        if (now - lastInteractionTime >= FLUID_IDLE_TIMEOUT_MS) {
+          lastFluidTime = now
+        }
+        lastInteractionTime = now
       }
     }
 
@@ -469,9 +472,13 @@ export function AnimatedGradientBackground({
           lastFluidTime = now
 
           if (pointer.moved) {
+            const dx = pointer.deltaX
+            const dy = pointer.deltaY
+            pointer.deltaX = 0
+            pointer.deltaY = 0
             pointer.moved = false
             const aspect = canvas.width / Math.max(1, canvas.height)
-            solver.splat(pointer.texcoordX, pointer.texcoordY, pointer.deltaX, pointer.deltaY, aspect)
+            solver.splat(pointer.texcoordX, pointer.texcoordY, dx, dy, aspect)
           }
 
           solver.step(dt)

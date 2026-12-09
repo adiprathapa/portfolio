@@ -7,13 +7,13 @@
 export type GLContext = WebGL2RenderingContext | WebGLRenderingContext
 
 const SIM_RESOLUTION = 128
-const SPLAT_FORCE = 5200
-const SPLAT_RADIUS = 0.24
-const CURL_AMOUNT = 28
+const SPLAT_FORCE = 2600
+const SPLAT_RADIUS = 0.28
+const CURL_AMOUNT = 12
 const PRESSURE_ITERATIONS = 8
 const PRESSURE_OMEGA = 1.35
 const PRESSURE_DECAY = 0.8
-const VELOCITY_DISSIPATION = 0.9
+const VELOCITY_DISSIPATION = 2.2
 
 export function buildShaderSource(
   body: string,

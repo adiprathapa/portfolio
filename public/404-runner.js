@@ -63,54 +63,61 @@
     return 440 * Math.pow(2, (m - 69) / 12);
   }
 
-  // Exact sheet-music transcription of Debussy's Clair de Lune (D-flat major, 9/8)
-  // Format: [sopranoMidi, harmonyMidi, bassMidi, eighthUnits, sustainSec, lane(0=top,1=mid,2=bot), rich(0|1)]
-  // Pickups are positioned along the track at exact eighthUnits spacing and melodic lane height!
-  var CLAIR_SCORE = [
-    // mm. 1-2: Iconic opening — F5 (held) -> Db5 (held) -> C5-Db5-C5 (3-note turn) -> Bb4 (held)
-    [77, 73, 53, 4, 2.3, 0, 1], // m.1: F5 + Db5 (bass F3) — long
-    [73, 68, 53, 5, 2.5, 1, 0], // m.1: Db5 + Ab4 — tied across barline
-    [72, 68, 0,  1, 0.72, 1, 0], // m.2: C5 + Ab4  (turn 1)
-    [73, 70, 0,  1, 0.72, 1, 0], // m.2: Db5 + Bb4 (turn 2)
-    [72, 68, 0,  1, 0.85, 1, 0], // m.2: C5 + Ab4  (turn 3)
-    [70, 66, 51, 5, 2.6, 2, 1], // m.2: Bb4 + Gb4 (bass Eb3) — held landing
+  // Exact 1905 E. Fromont Urtext transcription of Debussy's Clair de Lune (D-flat major, 9/8)
+  // Each pickup triggers the next authentic musical gesture:
+  //   { lh: [bass/chord MIDI...], seq: [[dtSec, [rh MIDI...], durSec, amp], ...] }
+  // Gesture timing scales smoothly with runner speed so the music accelerates as the run speeds up!
+  var CLAIR_GESTURES = [
+    // m.1: pp pickup F4+Ab4 -> iconic F5+Ab5
+    { lh: [], seq: [[0.0, [65, 68], 1.6, 0.085], [0.16, [77, 80], 2.4, 0.165]] },
+    // m.1-2: Db5+F5 held
+    { lh: [65, 68], seq: [[0.0, [73, 77], 2.5, 0.16]] },
+    // m.2: Eb5+C5 -> F5+Db5 -> Eb5+C5 (over Gb4+A4)
+    { lh: [66, 69], seq: [[0.0, [72, 75], 0.55, 0.145], [0.17, [73, 77], 0.55, 0.155], [0.34, [72, 75], 2.1, 0.16]] },
+    // m.3: Eb5+C5 -> Db5+Bb4 -> Eb5+C5 -> F5+Db5 (over F4+Ab4)
+    { lh: [65, 68], seq: [[0.0, [72, 75], 0.48, 0.14], [0.16, [70, 73], 0.48, 0.145], [0.32, [72, 75], 0.52, 0.15], [0.49, [73, 77], 1.8, 0.16]] },
+    // m.4: Db5+Bb4 -> C5+Ab4 -> Db5+Bb4 -> C5+Ab4 (over Eb4+Gb4)
+    { lh: [63, 66], seq: [[0.0, [70, 73], 0.48, 0.14], [0.16, [68, 72], 0.48, 0.145], [0.32, [70, 73], 0.48, 0.15], [0.48, [68, 72], 2.1, 0.16]] },
+    // m.5a: C5 -> Bb4 -> C5 -> Bb4 -> Eb5 (over Db4+Eb4+Gb4)
+    { lh: [61, 63, 66], seq: [[0.0, [72], 0.45, 0.145], [0.15, [70], 0.45, 0.14], [0.30, [72], 0.45, 0.15], [0.45, [70], 0.45, 0.145], [0.60, [75], 1.4, 0.165]] },
+    // m.5b: Bb4 -> Ab4 -> Bb4 -> Ab4 (over C4+Eb4+Gb4)
+    { lh: [60, 63, 66], seq: [[0.0, [70], 0.45, 0.145], [0.16, [68], 0.45, 0.14], [0.32, [70], 0.45, 0.15], [0.48, [68], 1.8, 0.155]] },
+    // m.6: Ab4 -> Gb4 -> Ab4 -> Gb4 -> F4 (over Bb3+Db4+Eb4)
+    { lh: [58, 61, 63], seq: [[0.0, [68], 0.45, 0.145], [0.16, [66], 0.45, 0.14], [0.32, [68], 0.45, 0.145], [0.48, [66], 0.8, 0.145], [0.68, [65], 1.8, 0.15]] },
+    // m.7a: F4 -> Gb4 -> F4 -> Bb4 (over Ab3+Bb3+Db4)
+    { lh: [56, 58, 61], seq: [[0.0, [65], 0.45, 0.14], [0.16, [66], 0.45, 0.145], [0.32, [65], 0.45, 0.14], [0.48, [70], 1.4, 0.155]] },
+    // m.7b: F4 -> Eb4 -> F4 -> Eb4 (over Gb3+Bb3+Db4)
+    { lh: [54, 58, 61], seq: [[0.0, [65], 0.45, 0.14], [0.16, [63], 0.45, 0.14], [0.32, [65], 0.45, 0.145], [0.48, [63], 1.6, 0.15]] },
+    // m.8: Eb4 -> Db4 -> Eb4 -> Db4 -> C4 (warm cadence)
+    { lh: [53, 56, 58], seq: [[0.0, [63], 0.45, 0.14], [0.16, [61], 0.45, 0.14], [0.32, [63], 0.45, 0.145], [0.48, [61], 0.85, 0.145], [0.68, [60], 2.0, 0.15]] },
 
-    // m. 3: Ab4-Bb4-Ab4 -> Gb4 (held)
-    [68, 65, 0,  1, 0.72, 1, 0], // m.3: Ab4 + F4
-    [70, 66, 0,  1, 0.72, 1, 0], // m.3: Bb4 + Gb4
-    [68, 65, 0,  1, 0.85, 1, 0], // m.3: Ab4 + F4
-    [66, 63, 49, 5, 2.6, 2, 0], // m.3: Gb4 + Eb4 (bass Db3) — held landing
+    // mm. 9-14: Lush octave-doubled repeat with deep bass
+    // m.9: Db3+Ab3 -> F5+Ab5 -> Db5+F5
+    { lh: [49, 56, 65], seq: [[0.0, [77, 80], 1.6, 0.175], [0.34, [73, 77], 2.1, 0.165]] },
+    // m.10: Db5+F5 -> Eb5 -> F5 -> Eb5 (over Gb2+Db3+Gb3+Bb3)
+    { lh: [42, 49, 54, 58], seq: [[0.0, [73, 77], 0.48, 0.155], [0.16, [75], 0.48, 0.16], [0.32, [77], 0.48, 0.165], [0.48, [75], 2.0, 0.165]] },
+    // m.11: Eb5 -> Db5 -> Eb5 -> Ab5 -> F5 (over F2+Db3+F3+Ab3)
+    { lh: [41, 49, 53, 56], seq: [[0.0, [75], 0.45, 0.155], [0.15, [73], 0.45, 0.155], [0.30, [75], 0.45, 0.16], [0.46, [68, 73, 80], 1.4, 0.18], [0.74, [65, 73, 77], 1.9, 0.17]] },
+    // m.12: F5 -> Eb5 -> F5 -> Eb5 -> Db5 (over Gb2+Db3+Gb3+Bb3)
+    { lh: [42, 49, 54, 58], seq: [[0.0, [77], 0.45, 0.16], [0.15, [75], 0.45, 0.155], [0.30, [77], 0.45, 0.16], [0.46, [75], 0.85, 0.16], [0.68, [73], 2.0, 0.165]] },
+    // m.13: Db5 -> Eb5 -> Bb5 -> Ab5 -> F5 (soaring climax)
+    { lh: [44, 53, 59], seq: [[0.0, [73], 0.45, 0.16], [0.16, [75], 0.45, 0.165], [0.32, [70, 82], 0.9, 0.185], [0.54, [68, 80], 1.0, 0.18], [0.76, [65, 77], 1.8, 0.17]] },
+    // m.14: F5 -> Eb5 -> F5 -> Eb5 -> Db5 -> Bb4
+    { lh: [46, 53, 58], seq: [[0.0, [77], 0.42, 0.16], [0.14, [75], 0.42, 0.155], [0.28, [77], 0.42, 0.16], [0.42, [75], 0.48, 0.155], [0.58, [73], 0.65, 0.155], [0.74, [70], 2.0, 0.16]] },
 
-    // m. 4: F4-Gb4-F4 -> Eb4 (held)
-    [65, 61, 0,  1, 0.72, 2, 0], // m.4: F4 + Db4
-    [66, 63, 0,  1, 0.72, 2, 0], // m.4: Gb4 + Eb4
-    [65, 61, 0,  1, 0.85, 2, 0], // m.4: F4 + Db4
-    [63, 60, 44, 4, 2.3, 2, 0], // m.4: Eb4 + C4 (bass Ab2)
-
-    // mm. 5-6: Gentle cadence F4 -> Eb4 -> Db4 (warm tonic resolution)
-    [65, 61, 0,  2, 1.25, 1, 0], // m.5: F4 + Db4
-    [63, 60, 0,  2, 1.25, 1, 0], // m.5: Eb4 + C4
-    [61, 56, 49, 6, 3.0, 2, 1], // m.6: Db4 + Ab3 (bass Db3)
-
-    // mm. 9-12: Soaring high-register answer
-    [77, 73, 49, 4, 2.3, 0, 0], // m.9: F5 + Db5 (bass Db3)
-    [80, 77, 56, 4, 2.4, 0, 1], // m.9: Ab5 + F5 (bass Ab3)
-    [78, 73, 0,  1, 0.72, 0, 0], // m.10: Gb5 + Db5
-    [80, 75, 0,  1, 0.72, 0, 0], // m.10: Ab5 + Eb5
-    [78, 73, 0,  1, 0.85, 0, 0], // m.10: Gb5 + Db5
-    [77, 73, 53, 5, 2.6, 1, 1], // m.10: F5 + Db5 (bass F3)
-    [75, 72, 0,  1, 0.72, 1, 0], // m.11: Eb5 + C5
-    [77, 73, 0,  1, 0.72, 1, 0], // m.11: F5 + Db5
-    [75, 72, 0,  1, 0.85, 1, 0], // m.11: Eb5 + C5
-    [73, 68, 49, 5, 2.8, 2, 0], // m.12: Db5 + Ab4 (bass Db3)
-
-    // m. 27: Un poco mosso — rolling D-flat major moonlight arpeggio staircase
-    [61, 0,  49, 1, 1.7, 2, 0], // Db4 (+ Db3)
-    [65, 0,  0,  1, 1.7, 2, 0], // F4
-    [68, 0,  0,  1, 1.7, 1, 0], // Ab4
-    [73, 0,  0,  1, 1.9, 1, 0], // Db5
-    [77, 73, 0,  1, 2.1, 0, 0], // F5
-    [80, 77, 49, 5, 3.0, 0, 1]  // Ab5 (+ F5, Db3) -> loops seamlessly back to m.1
+    // mm. 27-32: Un poco mosso — famous shimmering 16th-note D-flat moonlight arpeggios!
+    // m.27a: Db3-Ab3-Db4-F4-Ab4-Db5 + F5+Ab5
+    { lh: [49], seq: [[0.0, [56, 77, 80], 1.7, 0.155], [0.09, [61], 1.5, 0.095], [0.18, [65], 1.5, 0.10], [0.27, [68], 1.5, 0.11], [0.36, [73], 1.6, 0.12]] },
+    // m.27b: F2-C3-F3-Ab3-C4-F4 + Ab5+Cb6 -> Db6
+    { lh: [41], seq: [[0.0, [48, 80, 83], 1.6, 0.16], [0.09, [53], 1.4, 0.095], [0.18, [56], 1.4, 0.10], [0.27, [60], 1.4, 0.11], [0.36, [65, 85], 1.9, 0.165]] },
+    // m.29: Db3 arpeggio + F5+Db6 -> Ab5+Eb6 -> Db6+F6
+    { lh: [49], seq: [[0.0, [56, 65, 73], 1.5, 0.15], [0.10, [61], 1.4, 0.095], [0.20, [68, 75], 1.5, 0.16], [0.32, [73, 77], 1.9, 0.17]] },
+    // m.30: Eb3-Bb3-Eb4-G4-Bb4-Eb5 + G5 -> F5 -> Db5
+    { lh: [51], seq: [[0.0, [58, 75, 79], 1.4, 0.16], [0.11, [63], 1.3, 0.10], [0.22, [67, 73, 77], 1.4, 0.16], [0.35, [70, 73], 1.8, 0.155]] },
+    // m.31: Ab2-Eb3-Gb3-Bb3-C4-Gb4 + Bb4 -> C5 -> F5
+    { lh: [44], seq: [[0.0, [51, 70], 1.5, 0.15], [0.09, [54], 1.3, 0.095], [0.18, [58], 1.3, 0.10], [0.27, [60, 72], 1.4, 0.155], [0.38, [66, 77], 2.0, 0.17]] },
+    // m.33-34: Eb3-Bb3-Eb4-Gb4-Bb4 + Gb5 -> F5 -> Eb5 -> Bb5 -> Ab5 (resolves back to m.1!)
+    { lh: [51], seq: [[0.0, [58, 78], 1.4, 0.165], [0.11, [63, 77], 1.4, 0.155], [0.22, [66, 75], 1.4, 0.155], [0.34, [70, 82], 1.6, 0.175], [0.48, [68, 80], 2.3, 0.17]] }
   ];
 
   function ensurePianoBus(c) {
@@ -217,26 +224,33 @@
     o3.stop(t0 + dur + 0.05);
   }
 
-  function playClairNote(noteIdx, boost) {
+  function playClairGesture(lv, boost) {
     try {
       var c = getAudioCtx();
       if (!c) return;
       var bus = ensurePianoBus(c);
-      var idx = typeof noteIdx === 'number' ? ((noteIdx % CLAIR_SCORE.length) + CLAIR_SCORE.length) % CLAIR_SCORE.length : 0;
-      var entry = CLAIR_SCORE[idx];
+      var g = CLAIR_GESTURES[clairIdx];
+      clairIdx = (clairIdx + 1) % CLAIR_GESTURES.length;
       var now = c.currentTime;
-      var soprano = entry[0];
-      var harmony = entry[1];
-      var bass = entry[2];
-      var dur = entry[4] * (boost ? 1.15 : 1.0);
-      // Voice soprano melody unmistakably on top; harmony & bass warm and soft underneath
-      if (bass) {
-        schedulePianoNote(c, bus, bass, now, Math.max(2.2, dur * 1.15), 0.068);
+      // Gently accelerate piano phrasing as the runner speeds up through levels
+      var tempoScale = Math.max(0.55, 1.0 - ((lv || 1) - 1) * 0.09);
+      // Soft warm left-hand harmonic bed
+      for (var b = 0; b < g.lh.length; b++) {
+        schedulePianoNote(c, bus, g.lh[b], now + b * 0.014, 2.1 * tempoScale + 0.5, 0.055);
       }
-      if (harmony) {
-        schedulePianoNote(c, bus, harmony, now + 0.009, dur * 0.96, 0.078);
+      // Expressive right-hand melody/turn/arpeggio gesture
+      for (var s = 0; s < g.seq.length; s++) {
+        var step = g.seq[s];
+        var t0 = now + step[0] * tempoScale;
+        var notes = step[1];
+        var dur = Math.max(0.42, step[2] * tempoScale);
+        var amp = step[3] * (boost ? 1.12 : 1.0);
+        for (var n = 0; n < notes.length; n++) {
+          // Highest note in the chord sings slightly louder than inner harmony
+          var isTop = n === notes.length - 1;
+          schedulePianoNote(c, bus, notes[n], t0 + n * 0.008, dur, isTop ? amp : amp * 0.62);
+        }
       }
-      schedulePianoNote(c, bus, soprano, now + 0.016, dur, boost ? 0.175 : 0.155);
     } catch (e) {}
   }
 
@@ -278,7 +292,8 @@
     try { localStorage.setItem(SOUND_KEY, next ? '1' : '0'); } catch (e) {}
     syncSoundButton();
     if (next) {
-      playClairNote(0, false);
+      clairIdx = 0;
+      playClairGesture(1, false);
     }
   }
 
@@ -661,67 +676,55 @@
   function spawnWave(elapsedSec) {
     waveCount += 1;
     var lv = currentLevel(elapsedSec);
-    // Keep speed smooth so sheet-music pickup spacing translates accurately into 9/8 timing
-    var speed = 340 + Math.min(260, elapsedSec * 3.8 + (lv - 1) * 26);
+    // Escalating speed so the runner gets continuously faster and more exciting
+    var speed = 340 + Math.min(520, elapsedSec * 8.2 + (lv - 1) * 44);
 
-    var noteIdx = clairIdx;
-    var note = CLAIR_SCORE[noteIdx];
-    clairIdx = (clairIdx + 1) % CLAIR_SCORE.length;
-
-    var units = note[3];
-    var safeLane = note[5];
-    var isRichNote = note[6] === 1;
+    // Randomized reachable safe lane (never monotonous, always fair at high speed)
+    var candidates = [0, 1, 2].filter(function (l) {
+      return lv >= 3 ? Math.abs(l - lastSafeLane) <= 1 : true;
+    });
+    var safeLane = candidates[Math.floor(waveRng() * candidates.length)];
     lastSafeLane = safeLane;
 
-    // Position the pickup in the melodic lane corresponding to the sheet music
-    var pickupKind = 'fish';
-    if (!shield && waveCount > 8 && waveCount % 16 === 0 && units >= 4) {
-      pickupKind = 'shield';
-    } else if (isRichNote) {
-      pickupKind = 'coffee';
-    }
-    items.push({
-      x: w + 55,
-      lane: safeLane,
-      targetLane: safeLane,
-      kind: pickupKind,
-      speed: speed,
-      noteIdx: noteIdx,
-    });
+    var otherLanes = [0, 1, 2].filter(function (l) { return l !== safeLane; });
+    var doubleWallChance = lv === 1 ? 0.0 : lv === 2 ? 0.34 : lv === 3 ? 0.54 : 0.70;
+    var isDoubleWall = waveRng() < doubleWallChance;
 
-    // Only place hazards on held beats (units >= 3) in non-pickup lanes so quick 3-note turns play cleanly
-    if (units >= 3) {
-      var otherLanes = [0, 1, 2].filter(function (l) { return l !== safeLane; });
-      var doubleWallChance = lv === 1 ? 0.0 : lv === 2 ? 0.30 : lv === 3 ? 0.48 : 0.64;
-      var isDoubleWall = waveRng() < doubleWallChance;
-
-      if (isDoubleWall) {
-        for (var d = 0; d < otherLanes.length; d++) {
-          items.push({ x: w + 55, lane: otherLanes[d], targetLane: otherLanes[d], kind: '404', speed: speed });
-        }
-      } else {
-        var hazLane = otherLanes[Math.floor(waveRng() * otherLanes.length)];
-        var canShift = lv >= 3 && waveRng() < (lv === 3 ? 0.32 : 0.48);
-        var shiftTarget = hazLane;
-        if (canShift) {
-          shiftTarget = otherLanes.find(function (l) { return l !== hazLane; });
-          if (shiftTarget === undefined) shiftTarget = hazLane;
-        }
-        items.push({
-          x: w + 55,
-          lane: hazLane,
-          targetLane: shiftTarget,
-          shiftAtX: w * (0.56 + waveRng() * 0.16),
-          shifted: false,
-          kind: canShift ? 'bug' : '404',
-          speed: speed * (canShift ? 1.04 : 1),
-        });
+    if (isDoubleWall) {
+      for (var d = 0; d < otherLanes.length; d++) {
+        items.push({ x: w + 45, lane: otherLanes[d], targetLane: otherLanes[d], kind: '404', speed: speed });
       }
+    } else {
+      var hazLane = otherLanes[Math.floor(waveRng() * otherLanes.length)];
+      var canShift = lv >= 3 && waveRng() < (lv === 3 ? 0.34 : 0.50);
+      var shiftTarget = hazLane;
+      if (canShift) {
+        shiftTarget = otherLanes.find(function (l) { return l !== hazLane; });
+        if (shiftTarget === undefined) shiftTarget = hazLane;
+      }
+      items.push({
+        x: w + 45,
+        lane: hazLane,
+        targetLane: shiftTarget,
+        shiftAtX: w * (0.56 + waveRng() * 0.16),
+        shifted: false,
+        kind: canShift ? 'bug' : '404',
+        speed: speed * (canShift ? 1.06 : 1),
+      });
     }
 
-    // Exact 9/8 rhythmic interval until the next note pickup spawns
-    var eighthSec = Math.max(0.25, 0.34 - (lv - 1) * 0.018);
-    return units * eighthSec;
+    // Spawn a pickup in the safe lane (almost every wave so Clair de Lune flows continuously)
+    var pickupRoll = waveRng();
+    if (!shield && waveCount % 11 === 0 && pickupRoll < 0.75) {
+      items.push({ x: w + 55, lane: safeLane, targetLane: safeLane, kind: 'shield', speed: speed });
+    } else if (pickupRoll < 0.20 + lv * 0.03) {
+      items.push({ x: w + 55, lane: safeLane, targetLane: safeLane, kind: 'coffee', speed: speed });
+    } else {
+      items.push({ x: w + 55, lane: safeLane, targetLane: safeLane, kind: 'fish', speed: speed });
+    }
+
+    // Tightening spawn interval as speed ramps up
+    return Math.max(0.36, 0.90 - elapsedSec * 0.0085 - (lv - 1) * 0.055);
   }
 
   function setLane(nextLane) {
@@ -1060,14 +1063,14 @@
           score += gained;
           scoreEl.textContent = String(score);
           comboEl.textContent = 'x' + mult;
-          playClairNote(it.noteIdx, it.kind === 'coffee');
+          playClairGesture(lv, it.kind === 'coffee');
           burst(it.x, iy, it.kind === 'coffee' ? '#38BDF8' : '#0671A4', it.kind === 'coffee' ? 14 : 9);
           addPopup(it.x, iy - 16, '+' + gained, it.kind === 'coffee' ? '#B45309' : '#0671A4');
           items.splice(i, 1);
           continue;
         } else if (it.kind === 'shield') {
           shield = true;
-          playClairNote(it.noteIdx, true);
+          playClairGesture(lv, true);
           burst(it.x, iy, '#1A9FD4', 16);
           addPopup(it.x, iy - 16, 'SHIELD!', '#0671A4');
           items.splice(i, 1);

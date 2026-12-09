@@ -313,18 +313,18 @@
         };
       }
       if (altitude > -6) {
-        var warmth = 1 - Math.abs(altitude) / 6;
+        var horizon = 1 - Math.abs(altitude) / 6;
         var twiNorm = Math.max(0.04, Math.min(1, (altitude + 6) / 81));
         return {
           altitude: altitude,
           phase: 'twilight',
           arcLength: twiNorm * RIM_CIRCUMFERENCE,
-          arcStroke: 'rgba(253, 224, 138, 0.90)',
-          rimStroke: 'rgba(253, 224, 158, 0.38)',
-          dialTop: 'rgba(253, 211, 122, ' + (0.2 + warmth * 0.1).toFixed(3) + ')',
-          dialBottom: 'rgba(18, 46, 74, 0.24)',
-          digitalBg: 'linear-gradient(180deg, rgba(253, 211, 122, 0.24), rgba(18, 46, 74, 0.26))',
-          digitalBorder: 'rgba(253, 224, 158, 0.62)',
+          arcStroke: 'rgba(186, 230, 253, 0.88)',
+          rimStroke: 'rgba(186, 230, 253, 0.42)',
+          dialTop: 'rgba(186, 230, 253, ' + (0.16 + horizon * 0.08).toFixed(3) + ')',
+          dialBottom: 'rgba(8, 42, 72, 0.24)',
+          digitalBg: 'linear-gradient(180deg, rgba(186, 230, 253, 0.20), rgba(8, 42, 72, 0.26))',
+          digitalBorder: 'rgba(186, 230, 253, 0.56)',
           periodGlyph: '◐',
           phaseLabel: 'twilight'
         };

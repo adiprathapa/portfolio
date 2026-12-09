@@ -36,14 +36,14 @@ export function warmImages(srcs: string[], { onSettled, startDelayMs = 0, gapMs 
     const settle = () => {
       if (cancelled) return
       onSettled?.(src)
-      cancelPending = onIdle(loadNext, gapMs)
+      cancelPending = onIdle(loadNext, gapMs, { timeout: Math.max(gapMs, 600) })
     }
     img.onload = settle
     img.onerror = settle
     img.src = src
   }
 
-  const start = () => { cancelPending = onIdle(loadNext, gapMs) }
+  const start = () => { cancelPending = onIdle(loadNext, gapMs, { timeout: Math.max(gapMs, 600) }) }
   const startTimer = startDelayMs > 0 ? setTimeout(start, startDelayMs) : (start(), null)
 
   return () => {

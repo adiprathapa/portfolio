@@ -340,7 +340,7 @@ export function ArcadePage() {
                       setEditingTag(true)
                     }}
                     aria-label={`Edit 3-letter player tag, currently ${localState.initials}`}
-                    className="cursor-pointer border-b border-dashed tabular-nums font-semibold tracking-widest transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0671A4]"
+                    className="inline-flex min-h-[32px] min-w-[36px] cursor-pointer items-center justify-center border-b border-dashed px-1.5 py-1 tabular-nums font-semibold tracking-widest transition-opacity hover:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0671A4]"
                     style={{ color: COLOR.heading, borderColor: PRIMARY.a30 }}
                     title="Click to edit your 3-letter tag"
                   >

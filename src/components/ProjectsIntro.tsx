@@ -107,7 +107,7 @@ export function ProjectsIntro() {
           <h2 className="gradient-text font-normal" style={{ fontSize: TEXT.h2 }}>Projects</h2>
           <a
             href="/projects/"
-            className="group inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap font-medium transition-opacity hover:opacity-70"
+            className="group inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap py-1.5 font-medium transition-opacity hover:opacity-70"
             style={{ color: COLOR.primary, fontSize: TEXT.link }}
             onMouseEnter={warmProjects}
             onFocus={warmProjects}

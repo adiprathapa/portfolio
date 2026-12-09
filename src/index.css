@@ -159,6 +159,20 @@ html.capoo-game .gradient-text .game-word {
     flex: 1 1 auto;
     min-height: 0;
   }
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  :root {
+    --project-stack-card-h: 320px;
+  }
+  [data-card-leftcol] {
+    padding: 1.75rem 2rem !important;
+  }
+  .card-content-wrapper {
+    justify-content: center;
+    gap: 1.25rem;
+  }
+}
+@media (max-width: 1023px) {
   html.capoo-game .game-word {
     margin-right: 0.25em;
     height: 4px;

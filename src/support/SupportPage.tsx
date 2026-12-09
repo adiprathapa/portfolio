@@ -775,7 +775,7 @@ export function SupportPage() {
         <div className="lg:col-span-6">
           <a
             href="/"
-            className="group inline-flex items-center gap-1.5 text-sm font-medium transition-colors hover:text-primary"
+            className="group inline-flex min-h-[36px] items-center gap-1.5 py-1.5 text-sm font-medium transition-colors hover:text-primary"
             style={{ color: COLOR.body }}
           >
             <ArrowIcon direction="left" size={14} />

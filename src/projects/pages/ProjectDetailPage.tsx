@@ -158,7 +158,7 @@ export function ProjectDetailPage({ slug }: { slug: string }) {
             <h2 className="gradient-text font-normal" style={{ fontSize: 'clamp(1.5rem, 1vw + 1rem, 1.875rem)' }}>
               More projects
             </h2>
-            <a href={backHref} className="group inline-flex items-center gap-2 font-medium transition-opacity hover:opacity-70" style={{ color: '#0671A4' }}>
+            <a href={backHref} className="group inline-flex min-h-[36px] items-center gap-2 py-1.5 font-medium transition-opacity hover:opacity-70" style={{ color: '#0671A4' }}>
               <span>See all projects</span>
               <ArrowIcon size={16} />
             </a>

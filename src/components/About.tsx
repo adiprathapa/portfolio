@@ -66,8 +66,24 @@ export function About() {
   const scrolledIntoView = useInView(sectionRef, { once: true, rootMargin: '320px 0px', threshold: 0.1 })
   const mediaActive = scrolledIntoView || idleReady
 
-  // About is the next horizontal stop on desktop, so warm its (compact) card
-  // images shortly after first paint rather than waiting for the transition.
+  // Load the top two visible cards directly (no requestIdleCallback gate, which
+  // can starve while the hero WebGL gradient animates) so jumping to #about
+  // never shows a blank blue stack.
+  useEffect(() => {
+    let cancelled = false
+    for (const card of photoCards.slice(0, 2)) {
+      const img = new Image()
+      const settle = () => {
+        if (!cancelled) setLoadedImages((prev) => ({ ...prev, [card.id]: true }))
+      }
+      img.onload = settle
+      img.onerror = settle
+      img.src = card.image
+      if (img.complete) settle()
+    }
+    return () => { cancelled = true }
+  }, [])
+
   useEffect(() => {
     if (scrolledIntoView) return
     return onIdle(() => setIdleReady(true), 700, { timeout: 1200 })
@@ -76,7 +92,7 @@ export function About() {
   useEffect(() => {
     if (!mediaActive) return
     return warmImages(
-      photoCards.map((c) => c.image),
+      photoCards.slice(2).map((c) => c.image),
       {
         gapMs: 80,
         onSettled: (src) => {

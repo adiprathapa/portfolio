@@ -11,7 +11,7 @@ export function useActiveSection(enabled = true) {
     // navbar overlaps by comparing section bounding rects to a probe point
     // slightly below the top of the viewport (to account for the navbar
     // height + some margin).
-    const PROBE_OFFSET = 96 // px from top of viewport
+    const PROBE_OFFSET = 140 // px from top of viewport
 
     // On desktop "about" lives inside the horizontal-scroll sticky container,
     // so its getBoundingClientRect doesn't move until the sticky context ends.
@@ -70,10 +70,27 @@ export function useActiveSection(enabled = true) {
       setActive(found)
     }
 
-    window.addEventListener('scroll', handleScroll, { passive: true })
+    let raf1 = 0
+    let raf2 = 0
+    const scheduleUpdate = () => {
+      if (raf1 || raf2) return
+      raf1 = requestAnimationFrame(() => {
+        raf1 = 0
+        raf2 = requestAnimationFrame(() => {
+          raf2 = 0
+          handleScroll()
+        })
+      })
+    }
+
+    window.addEventListener('scroll', scheduleUpdate, { passive: true })
     handleScroll() // set initial state
 
-    return () => window.removeEventListener('scroll', handleScroll)
+    return () => {
+      window.removeEventListener('scroll', scheduleUpdate)
+      if (raf1) cancelAnimationFrame(raf1)
+      if (raf2) cancelAnimationFrame(raf2)
+    }
   }, [enabled])
 
   return active

@@ -14,7 +14,7 @@ const RESUME_WINDOW_MS = 600
  * language tooltip is open) it retypes the current greeting in full and holds
  * it, then picks up where it left off once the pointer leaves.
  */
-export function useTypewriter(items: Greeting[], paused: boolean) {
+export function useTypewriter(items: Greeting[], paused: boolean, reducedMotion = false) {
   const [index, setIndex] = useState(0)
   const [displayText, setDisplayText] = useState('')
   const [isDeleting, setIsDeleting] = useState(false)
@@ -40,12 +40,13 @@ export function useTypewriter(items: Greeting[], paused: boolean) {
   }
 
   useEffect(() => {
-    if (!resuming) return
+    if (reducedMotion || !resuming) return
     const t = setTimeout(() => setResuming(false), RESUME_WINDOW_MS)
     return () => clearTimeout(t)
-  }, [resuming])
+  }, [resuming, reducedMotion])
 
   useEffect(() => {
+    if (reducedMotion) return
     // Frozen: fully retyped while the tooltip is open.
     if (paused && holding) return
 
@@ -76,7 +77,11 @@ export function useTypewriter(items: Greeting[], paused: boolean) {
     }, speed)
 
     return () => clearTimeout(timeout)
-  }, [displayText, isDeleting, index, items, paused, holding, resuming])
+  }, [displayText, isDeleting, index, items, paused, holding, resuming, reducedMotion])
+
+  if (reducedMotion) {
+    return { displayText: items[0].text, current: items[0] }
+  }
 
   return { displayText, current: items[index] }
 }

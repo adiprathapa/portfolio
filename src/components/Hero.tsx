@@ -77,7 +77,11 @@ export function Hero() {
 
   const isMobile = !useMediaQuery('(min-width: 768px)')
   const effectsActive = useInView(sectionRef, { rootMargin: '120px 0px', threshold: 0.01 })
-  const { displayText, current } = useTypewriter(greetings, tooltipActive || !effectsActive)
+  const { displayText, current } = useTypewriter(
+    greetings,
+    tooltipActive || !effectsActive,
+    Boolean(prefersReducedMotion),
+  )
 
   const dismissTooltip = () => {
     setTooltipActive(false)
@@ -92,7 +96,7 @@ export function Hero() {
       ref={sectionRef}
       className="relative flex min-h-svh items-center justify-center overflow-hidden lg:h-full"
     >
-      <AnimatedGradientBackground active={effectsActive} />
+      <AnimatedGradientBackground active={effectsActive && !prefersReducedMotion} />
       <FluidCursor active={effectsActive && !prefersReducedMotion} />
 
       <motion.div

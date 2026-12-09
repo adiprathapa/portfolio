@@ -860,6 +860,8 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
     }
   }, [active])
 
+  if (!active) return null
+
   return (
     <canvas
       ref={canvasRef}

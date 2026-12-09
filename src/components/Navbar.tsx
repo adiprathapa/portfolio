@@ -18,8 +18,8 @@ import {
 const DEFAULT_NAVBAR_HEIGHT = 64
 /** How long the smooth-scroll must be quiet before we call it settled. */
 const SCROLL_SETTLE_MS = 160
-const BAR_TRANSITION = ['background-color', 'backdrop-filter', 'box-shadow', 'border-bottom']
-  .map((prop) => `${prop} 500ms cubic-bezier(0.4,0,0.2,1)`)
+const BAR_TRANSITION = ['background-color', 'box-shadow', 'border-bottom']
+  .map((prop) => `${prop} 200ms cubic-bezier(0.4,0,0.2,1)`)
   .join(', ')
 
 /**
@@ -202,9 +202,9 @@ export function Navbar({ page = 'home' }: { page?: 'home' | 'projects' | 'anime'
         <header
           className="w-full pt-[env(safe-area-inset-top)]"
           style={{
-            backgroundColor: menuOpen ? 'rgba(255,255,255,0.96)' : glassy ? 'rgba(255,255,255,0.8)' : 'transparent',
-            backdropFilter: glassy ? 'blur(16px)' : 'blur(0px)',
-            WebkitBackdropFilter: glassy ? 'blur(16px)' : 'blur(0px)',
+            backgroundColor: menuOpen || glassy ? 'rgba(255,255,255,0.98)' : 'transparent',
+            backdropFilter: 'none',
+            WebkitBackdropFilter: 'none',
             boxShadow: scrolled && !menuOpen ? '0 1px 0 rgba(0, 0, 0, 0.06)' : 'none',
             borderBottom: menuOpen || scrolled ? '1px solid rgba(0, 0, 0, 0.06)' : '1px solid transparent',
             transition: BAR_TRANSITION,

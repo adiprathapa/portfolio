@@ -289,13 +289,15 @@
         backdrop-filter: blur(24px);
         -webkit-backdrop-filter: blur(24px);
         opacity: 0;
+        visibility: hidden;
         transform: translateY(-8px);
         pointer-events: none;
-        transition: opacity 0.2s cubic-bezier(0.22,1,0.36,1), transform 0.2s cubic-bezier(0.22,1,0.36,1);
+        transition: opacity 0.2s cubic-bezier(0.22,1,0.36,1), transform 0.2s cubic-bezier(0.22,1,0.36,1), visibility 0.2s;
       }
 
       .mobile-menu.open {
         opacity: 1;
+        visibility: visible;
         transform: translateY(0);
         pointer-events: auto;
       }

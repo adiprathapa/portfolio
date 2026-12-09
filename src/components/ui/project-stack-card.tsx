@@ -187,7 +187,7 @@ export const ProjectStackCard = memo(function ProjectStackCard({
             />
           )}
           {/* Left column — text content */}
-          <div ref={leftColRef} data-card-leftcol className="flex flex-col justify-between lg:justify-center px-4 pt-8 pb-4 lg:px-10 lg:py-8" style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
+          <div ref={leftColRef} data-card-leftcol className="flex flex-col justify-center gap-4 lg:gap-0 px-4 py-6 lg:px-10 lg:py-8" style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
             <div
               ref={contentRef}
               className="card-content-wrapper contents lg:flex lg:flex-col"
@@ -230,7 +230,7 @@ export const ProjectStackCard = memo(function ProjectStackCard({
             </p>
             </div>
 
-            <div className="flex flex-col flex-1 justify-evenly lg:justify-start lg:flex-none lg:gap-0">
+            <div className="flex flex-col gap-3 sm:gap-4 lg:justify-start lg:flex-none lg:gap-0">
             {project.tech.length > 0 && (
               <div className="flex flex-wrap gap-1 lg:gap-2 lg:mt-2">
                 {project.tech.map((tech) => (

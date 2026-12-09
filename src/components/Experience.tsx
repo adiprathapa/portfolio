@@ -127,7 +127,6 @@ export function Experience() {
     [rail.repeat],
   )
 
-  const isMobileView = vw < 768
   // inset = 2*peek + 2*gap, split so the peek stays visible and the gap subtle.
   const mobileGap = inset / 6
   const mobileStep = vw - inset + mobileGap
@@ -157,8 +156,8 @@ export function Experience() {
       className="experience-section scroll-mt-20"
       style={{
         backgroundColor: SURFACE.page,
-        paddingBottom: isMobileView ? 32 : 0,
-        marginBottom: isMobileView ? 0 : -48,
+        paddingBottom: vw < 1024 ? 32 : 0,
+        marginBottom: vw < 1024 ? 0 : -48,
       }}
     >
       <div ref={sectionRef}>

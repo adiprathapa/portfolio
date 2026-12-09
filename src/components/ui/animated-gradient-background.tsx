@@ -225,7 +225,7 @@ export function AnimatedGradientBackground({
       className={`pointer-events-none absolute inset-0 z-0 overflow-hidden ${className}`}
       style={{ background: 'linear-gradient(135deg, #eef6fb 0%, #e0f2fe 50%, #f0f9ff 100%)' }}
     >
-      <canvas ref={canvasRef} aria-hidden="true" className="h-full w-full" />
+      <canvas ref={canvasRef} aria-hidden="true" className="block h-full w-full" />
     </div>
   )
 }

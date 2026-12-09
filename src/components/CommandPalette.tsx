@@ -233,14 +233,44 @@ export function CommandPalette() {
 
   useEffect(() => {
     if (!open) return
-    const onEscape = (e: KeyboardEvent) => {
+    const prevHtmlOverflow = document.documentElement.style.overflow
+    const prevBodyOverflow = document.body.style.overflow
+    const prevBodyPaddingRight = document.body.style.paddingRight
+    const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth
+    document.documentElement.style.overflow = 'hidden'
+    document.body.style.overflow = 'hidden'
+    if (scrollbarWidth > 0) {
+      document.body.style.paddingRight = `${scrollbarWidth}px`
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault()
         close()
+        return
+      }
+      const target = e.target as HTMLElement | null
+      const inInput = target === inputRef.current
+      if (
+        !inInput &&
+        (e.key === 'ArrowUp' ||
+          e.key === 'ArrowDown' ||
+          e.key === 'PageUp' ||
+          e.key === 'PageDown' ||
+          e.key === 'Home' ||
+          e.key === 'End' ||
+          e.key === ' ')
+      ) {
+        e.preventDefault()
       }
     }
-    window.addEventListener('keydown', onEscape)
-    return () => window.removeEventListener('keydown', onEscape)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      document.documentElement.style.overflow = prevHtmlOverflow
+      document.body.style.overflow = prevBodyOverflow
+      document.body.style.paddingRight = prevBodyPaddingRight
+    }
   }, [open, close])
 
   const filtered = useMemo(() => {
@@ -299,6 +329,9 @@ export function CommandPalette() {
       onClick={(e) => {
         if (e.target === e.currentTarget) close()
       }}
+      onWheel={(e) => {
+        if (e.target === e.currentTarget) e.preventDefault()
+      }}
       style={{
         position: 'fixed',
         inset: 0,
@@ -310,6 +343,8 @@ export function CommandPalette() {
         background: 'rgba(15, 23, 42, 0.36)',
         backdropFilter: 'blur(4px)',
         WebkitBackdropFilter: 'blur(4px)',
+        overscrollBehavior: 'contain',
+        touchAction: 'none',
       }}
     >
       <div

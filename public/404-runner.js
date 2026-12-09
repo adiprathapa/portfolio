@@ -431,10 +431,20 @@
   }
 
   function currentLevel(elapsedSec) {
-    if (elapsedSec < 15) return 1;
-    if (elapsedSec < 35) return 2;
-    if (elapsedSec < 60) return 3;
-    return 4;
+    var s = Math.max(0, Math.floor(elapsedSec));
+    if (s < 15) return 1;
+    if (s < 35) return 2;
+    if (s < 60) return 3;
+    return 4 + Math.floor((s - 60) / 25);
+  }
+
+  // Strictly increasing speed model (mirrors `runnerSpeed` in lean/PortfolioProofs.lean)
+  function runnerSpeed(elapsedSec, lv) {
+    var s = Math.max(0, elapsedSec);
+    if (s < 60) {
+      return 340 + s * 8 + (lv - 1) * 40;
+    }
+    return 340 + 480 + (lv - 1) * 40 + (s - 60) * 3;
   }
 
   function comboMultiplier() {
@@ -590,8 +600,8 @@
   function spawnWave(elapsedSec) {
     waveCount += 1;
     var lv = currentLevel(elapsedSec);
-    // Escalating speed so the runner gets continuously faster and more exciting
-    var speed = 340 + Math.min(520, elapsedSec * 8.2 + (lv - 1) * 44);
+    // Strictly increasing speed (never caps out; verified in lean/PortfolioProofs.lean)
+    var speed = runnerSpeed(elapsedSec, lv);
 
     // Randomized reachable safe lane (never monotonous, always fair at high speed)
     var candidates = [0, 1, 2].filter(function (l) {
@@ -601,7 +611,7 @@
     lastSafeLane = safeLane;
 
     var otherLanes = [0, 1, 2].filter(function (l) { return l !== safeLane; });
-    var doubleWallChance = lv === 1 ? 0.0 : lv === 2 ? 0.34 : lv === 3 ? 0.54 : 0.70;
+    var doubleWallChance = lv === 1 ? 0.0 : lv === 2 ? 0.34 : lv === 3 ? 0.54 : Math.min(0.85, 0.70 + (lv - 4) * 0.03);
     var isDoubleWall = waveRng() < doubleWallChance;
 
     if (isDoubleWall) {
@@ -610,7 +620,8 @@
       }
     } else {
       var hazLane = otherLanes[Math.floor(waveRng() * otherLanes.length)];
-      var canShift = lv >= 3 && waveRng() < (lv === 3 ? 0.34 : 0.50);
+      var shiftChance = lv === 3 ? 0.34 : Math.min(0.78, 0.50 + Math.max(0, lv - 4) * 0.04);
+      var canShift = lv >= 3 && waveRng() < shiftChance;
       var shiftTarget = hazLane;
       if (canShift) {
         shiftTarget = otherLanes.find(function (l) { return l !== hazLane; });
@@ -627,20 +638,20 @@
       });
     }
 
-    // Spawn a pickup in the safe lane (almost every wave so Clair de Lune flows continuously)
+    // Spawn a pickup in the safe lane (every wave so Clair de Lune flows continuously)
     var pickupRoll = waveRng();
     if (!shield && waveCount % 11 === 0 && pickupRoll < 0.75) {
       items.push({ x: w + 55, lane: safeLane, targetLane: safeLane, kind: 'shield', speed: speed });
-    } else if (pickupRoll < 0.20 + lv * 0.03) {
+    } else if (pickupRoll < Math.min(0.45, 0.20 + lv * 0.03)) {
       items.push({ x: w + 55, lane: safeLane, targetLane: safeLane, kind: 'coffee', speed: speed });
     } else {
       items.push({ x: w + 55, lane: safeLane, targetLane: safeLane, kind: 'fish', speed: speed });
     }
 
-    // Tightening spawn interval shaped gently by the Clair de Lune note rhythm
-    var baseGap = Math.max(0.36, 0.86 - elapsedSec * 0.0085 - (lv - 1) * 0.055);
+    // Asymptotically tightening spawn interval (strictly decreasing, always > 0.22s)
+    var baseGap = 0.22 + 0.64 / (1 + Math.max(0, elapsedSec) * 0.028);
     var gapMult = CLAIR_MELODY[(waveCount - 1) % CLAIR_MELODY.length][1];
-    return Math.max(0.28, baseGap * gapMult);
+    return Math.max(0.22, baseGap * gapMult);
   }
 
   function setLane(nextLane) {

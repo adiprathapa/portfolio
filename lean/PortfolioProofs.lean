@@ -325,6 +325,75 @@ theorem runner_wave_has_open_lane (safeLane : Nat) (h : safeLane < 3) :
   | 2 => decide
   | n + 3 => omega
 
+/-- Unbounded level progression in `public/404-runner.js` (`currentLevel`). -/
+def runnerLevel (elapsedSec : Nat) : Nat :=
+  if elapsedSec < 15 then 1
+  else if elapsedSec < 35 then 2
+  else if elapsedSec < 60 then 3
+  else 4 + (elapsedSec - 60) / 25
+
+/-- Strictly increasing speed curve in `public/404-runner.js` (`runnerSpeed`). -/
+def runnerSpeed (elapsedSec : Nat) : Nat :=
+  let lv := runnerLevel elapsedSec
+  if elapsedSec < 60 then
+    340 + elapsedSec * 8 + (lv - 1) * 40
+  else
+    340 + 480 + (lv - 1) * 40 + (elapsedSec - 60) * 3
+
+theorem runner_level_ge_one (s : Nat) : runnerLevel s ≥ 1 := by
+  unfold runnerLevel
+  split
+  · omega
+  · split
+    · omega
+    · split <;> omega
+
+theorem runner_level_monotone (s₁ s₂ : Nat) (h : s₁ ≤ s₂) :
+    runnerLevel s₁ ≤ runnerLevel s₂ := by
+  unfold runnerLevel
+  by_cases h1 : s₁ < 15 <;> by_cases h2 : s₁ < 35 <;> by_cases h3 : s₁ < 60 <;>
+  by_cases g1 : s₂ < 15 <;> by_cases g2 : s₂ < 35 <;> by_cases g3 : s₂ < 60 <;>
+  simp only [h1, h2, h3, g1, g2, g3, ↓reduceIte] <;> omega
+
+/-- Levels never cap out at 4 (or any constant): every level `n` is eventually reached. -/
+theorem runner_level_unbounded (n : Nat) :
+    ∃ s, runnerLevel s ≥ n := by
+  refine ⟨60 + n * 25, ?_⟩
+  unfold runnerLevel
+  have h1 : ¬(60 + n * 25 < 15) := by omega
+  have h2 : ¬(60 + n * 25 < 35) := by omega
+  have h3 : ¬(60 + n * 25 < 60) := by omega
+  simp only [h1, h2, h3, ↓reduceIte]
+  omega
+
+/-- Liveness: from any timestamp `s`, continuing forward always reaches a strictly higher level. -/
+theorem runner_level_advances (s : Nat) :
+    ∃ s', s < s' ∧ runnerLevel s < runnerLevel s' := by
+  refine ⟨s + 25, by omega, ?_⟩
+  unfold runnerLevel
+  by_cases h1 : s < 15 <;> by_cases h2 : s < 35 <;> by_cases h3 : s < 60 <;>
+  by_cases g1 : s + 25 < 15 <;> by_cases g2 : s + 25 < 35 <;> by_cases g3 : s + 25 < 60 <;>
+  simp only [h1, h2, h3, g1, g2, g3, ↓reduceIte] <;> omega
+
+/-- Speed never plateaus: every additional second strictly increases `runnerSpeed`. -/
+theorem runner_speed_strictly_increasing (s₁ s₂ : Nat) (h : s₁ < s₂) :
+    runnerSpeed s₁ < runnerSpeed s₂ := by
+  have hLv : runnerLevel s₁ ≤ runnerLevel s₂ := runner_level_monotone s₁ s₂ (by omega)
+  have h1 : runnerLevel s₁ ≥ 1 := runner_level_ge_one s₁
+  have h2 : runnerLevel s₂ ≥ 1 := runner_level_ge_one s₂
+  unfold runnerSpeed
+  dsimp only
+  split <;> split <;> omega
+
+/-- Speed is unbounded: for any target speed, continuing eventually surpasses it. -/
+theorem runner_speed_unbounded (target : Nat) :
+    ∃ s, runnerSpeed s ≥ target := by
+  refine ⟨60 + target, ?_⟩
+  have hLv : runnerLevel (60 + target) ≥ 1 := runner_level_ge_one (60 + target)
+  unfold runnerSpeed
+  dsimp only
+  split <;> omega
+
 /-! ## 5. Rust/WASM SWE Damping Contraction, Energy Decay & Mass Conservation (`rust/sim/src/lib.rs`) -/
 
 def MAX_PARTICLES : Nat := 256

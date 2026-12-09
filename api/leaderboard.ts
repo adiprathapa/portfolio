@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 
 /**
  * Optional Vercel Serverless Function for the /arcade global leaderboard.
@@ -6,14 +6,23 @@ import { createHash } from 'node:crypto'
  * otherwise responds cleanly with `{ mode: 'local', entries: [] }`.
  *
  * Abuse & spam hardening:
- * - Same-origin enforcement on POST
- * - Strict 512-byte payload cap & tight per-game score bounds
+ * - Strict same-origin + Sec-Fetch-Site enforcement on POST (no wildcard *.vercel.app)
+ * - Stateless HMAC-SHA256 run tickets (`action: 'start'`) with one-time Redis nonce & physical duration floors
+ * - Atomic Upstash Redis Lua `EVAL` for nonce consumption, exclusive tag ownership, personal-best upsert & top-25 trim
+ * - Strict 1024-byte payload cap & tight per-game score bounds
  * - Privacy-preserving (SHA-256 hashed IP) per-minute & per-hour rate limits
  * - Max 3 distinct player tags per IP per hour (prevents board flooding)
- * - Strictly bounded storage (25 entries per game max; TTL on all RL keys)
+ * - Strictly bounded storage (25 entries per game max; TTL on all RL & nonce keys)
  */
 
 type GameId = 'snake' | 'memory' | 'stickers' | 'throw' | 'platformer' | 'notfound' | 'reflex'
+
+interface RunTicket {
+  runId: string
+  seed: number
+  issuedAt: number
+  mac: string
+}
 
 interface StoredEntry {
   id: string
@@ -58,12 +67,117 @@ const SCORE_BOUNDS: Record<GameId, [number, number]> = {
   reflex: [80, 5_000],
 }
 const MAX_ENTRIES = 25
-const MAX_BODY_BYTES = 768
+const MAX_BODY_BYTES = 1024
 const RL_PER_MIN = 12
 const RL_PER_HOUR = 45
+const START_RL_PER_MIN = 60
 const MAX_TAGS_PER_IP_HOUR = 3
+const TICKET_MAX_AGE_MS = 60 * 60 * 1000
+const TICKET_CLOCK_SKEW_MS = 5_000
+const NONCE_TTL_SECONDS = 3600
 const OWNERS_KEY = 'arcade:v1:owners'
 const BLOCKED_TAGS = new Set(['ASS', 'CUM', 'FAG', 'FUK', 'KYS', 'NIG', 'SEX', 'TIT', 'WTF'])
+
+/**
+ * Atomic leaderboard submit script:
+ * 1. Verifies exclusive tag ownership (rejects without mutating if owned by another token)
+ * 2. Consumes one-time run ticket nonce via `SET ... NX EX` when provided
+ * 3. Claims tag ownership if unclaimed
+ * 4. Monotonically upserts the player's personal best and trims to top `MAX_ENTRIES`
+ */
+const ATOMIC_SUBMIT_LUA = `
+local boardKey = KEYS[1]
+local ownersKey = KEYS[2]
+local nonceKey = KEYS[3]
+
+local initials = ARGV[1]
+local tokenHash = ARGV[2]
+local newScore = tonumber(ARGV[3])
+local higher = (ARGV[4] == '1')
+local maxEntries = tonumber(ARGV[5])
+local entryJson = ARGV[6]
+local nonceTtl = tonumber(ARGV[7]) or 0
+
+local existingOwner = redis.call('HGET', ownersKey, initials)
+if existingOwner and existingOwner ~= '' and existingOwner ~= tokenHash then
+  return {'taken', ''}
+end
+
+if nonceKey and nonceKey ~= '' and nonceTtl > 0 then
+  local claimedNonce = redis.call('SET', nonceKey, '1', 'NX', 'EX', nonceTtl)
+  if not claimedNonce then
+    return {'replay', ''}
+  end
+end
+
+if not existingOwner or existingOwner == '' then
+  redis.call('HSETNX', ownersKey, initials, tokenHash)
+end
+
+local function isBetter(candidate, current)
+  if higher then
+    return candidate > current
+  else
+    return candidate < current
+  end
+end
+
+local rawBoard = redis.call('GET', boardKey)
+local entries = {}
+if rawBoard and rawBoard ~= '' then
+  local ok, decoded = pcall(cjson.decode, rawBoard)
+  if ok and type(decoded) == 'table' then
+    entries = decoded
+  end
+end
+
+local byPlayer = {}
+for i = 1, #entries do
+  local item = entries[i]
+  if type(item) == 'table' and type(item.initials) == 'string' and tonumber(item.score) then
+    local curr = byPlayer[item.initials]
+    if not curr or isBetter(tonumber(item.score), tonumber(curr.score)) then
+      byPlayer[item.initials] = item
+    end
+  end
+end
+
+local prev = byPlayer[initials]
+if prev and not isBetter(newScore, tonumber(prev.score)) then
+  return {'unchanged', rawBoard or '[]'}
+end
+
+local newEntry = cjson.decode(entryJson)
+byPlayer[initials] = newEntry
+
+local list = {}
+for _, item in pairs(byPlayer) do
+  list[#list + 1] = item
+end
+
+table.sort(list, function(a, b)
+  local sa = tonumber(a.score) or 0
+  local sb = tonumber(b.score) or 0
+  if sa ~= sb then
+    if higher then
+      return sa > sb
+    else
+      return sa < sb
+    end
+  end
+  return tostring(a.initials or '') < tostring(b.initials or '')
+end)
+
+local trimmed = {}
+local limit = math.min(#list, maxEntries)
+for i = 1, limit do
+  trimmed[i] = list[i]
+end
+
+local encoded = (#trimmed == 0) and '[]' or cjson.encode(trimmed)
+redis.call('SET', boardKey, encoded)
+return {'ok', encoded}
+`
 
 function redisConfig() {
   const url =
@@ -84,20 +198,128 @@ function getHeader(req: ReqLike, name: string): string {
   return Array.isArray(raw) ? raw[0] ?? '' : raw ?? ''
 }
 
+function parseEnvHost(raw: string | undefined): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+  try {
+    const parsed = trimmed.includes('://') ? new URL(trimmed) : new URL(`https://${trimmed}`)
+    return parsed.hostname.toLowerCase()
+  } catch {
+    return null
+  }
+}
+
 function isAllowedOrigin(req: ReqLike): boolean {
+  const fetchSite = getHeader(req, 'sec-fetch-site').trim().toLowerCase()
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'same-site') {
+    return false
+  }
+
   const origin = getHeader(req, 'origin') || getHeader(req, 'referer')
   if (!origin) return false
   try {
-    const host = new URL(origin).hostname.toLowerCase()
-    return (
-      host === 'adiprathapa.space' ||
-      host === 'www.adiprathapa.space' ||
-      host.endsWith('.vercel.app') ||
-      host === 'localhost' ||
-      host === '127.0.0.1'
-    )
+    const parsed = new URL(origin)
+    const host = parsed.hostname.toLowerCase()
+    const isLocal = host === 'localhost' || host === '127.0.0.1'
+    if (isLocal) {
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+    }
+    if (parsed.protocol !== 'https:') return false
+
+    const allowedHosts = new Set<string>(['adiprathapa.space', 'www.adiprathapa.space'])
+    const vercelHost = parseEnvHost(process.env.VERCEL_URL)
+    if (vercelHost) allowedHosts.add(vercelHost)
+    const vercelBranchHost = parseEnvHost(process.env.VERCEL_BRANCH_URL)
+    if (vercelBranchHost) allowedHosts.add(vercelBranchHost)
+
+    return allowedHosts.has(host)
   } catch {
     return false
+  }
+}
+
+function getHmacSecret(redisToken: string): Buffer {
+  const explicit = process.env.LEADERBOARD_HMAC_SECRET?.trim()
+  if (explicit) return Buffer.from(explicit, 'utf8')
+  return createHash('sha256').update(`arcade:hmac-secret:v1:${redisToken}`).digest()
+}
+
+function signRunTicket(
+  secret: Buffer,
+  params: { runId: string; game: GameId; tokenHash: string; seed: number; issuedAt: number },
+): string {
+  const payload = `v1|${params.runId}|${params.game}|${params.tokenHash}|${params.seed}|${params.issuedAt}`
+  return createHmac('sha256', secret).update(payload).digest('base64url')
+}
+
+function createRunTicket(secret: Buffer, game: GameId, tokenHash: string): RunTicket {
+  const runId = randomBytes(12).toString('base64url')
+  const seed = randomBytes(4).readUInt32BE(0)
+  const issuedAt = Date.now()
+  const mac = signRunTicket(secret, { runId, game, tokenHash, seed, issuedAt })
+  return { runId, seed, issuedAt, mac }
+}
+
+function parseRunTicket(raw: unknown): RunTicket | null {
+  if (!raw || typeof raw !== 'object') return null
+  const candidate = raw as Partial<RunTicket>
+  if (
+    typeof candidate.runId !== 'string' ||
+    !/^[A-Za-z0-9_-]{8,48}$/.test(candidate.runId) ||
+    typeof candidate.seed !== 'number' ||
+    !Number.isInteger(candidate.seed) ||
+    candidate.seed < 0 ||
+    candidate.seed > 0xffffffff ||
+    typeof candidate.issuedAt !== 'number' ||
+    !Number.isFinite(candidate.issuedAt) ||
+    typeof candidate.mac !== 'string' ||
+    !/^[A-Za-z0-9_-]{32,64}$/.test(candidate.mac)
+  ) {
+    return null
+  }
+  return {
+    runId: candidate.runId,
+    seed: candidate.seed,
+    issuedAt: candidate.issuedAt,
+    mac: candidate.mac,
+  }
+}
+
+function verifyRunTicketMac(secret: Buffer, ticket: RunTicket, game: GameId, tokenHash: string): boolean {
+  const expected = signRunTicket(secret, {
+    runId: ticket.runId,
+    game,
+    tokenHash,
+    seed: ticket.seed,
+    issuedAt: ticket.issuedAt,
+  })
+  const actualBuf = Buffer.from(ticket.mac, 'utf8')
+  const expectedBuf = Buffer.from(expected, 'utf8')
+  if (actualBuf.length !== expectedBuf.length) return false
+  return timingSafeEqual(actualBuf, expectedBuf)
+}
+
+/**
+ * Conservative physical minimum run duration (ms) per game and score.
+ * Rejects impossible instant submissions while leaving ample margin for legitimate human runs.
+ */
+function minRunDurationMs(game: GameId, score: number): number {
+  switch (game) {
+    case 'snake':
+      return Math.max(400, score * 80)
+    case 'memory':
+      return Math.max(1_000, Math.floor(score * 0.85))
+    case 'stickers':
+      return Math.max(1_000, score * 15)
+    case 'throw':
+      return 150
+    case 'platformer':
+      return Math.max(2_500, Math.floor(score * 0.85))
+    case 'notfound':
+      return Math.max(500, Math.floor(score * 5))
+    case 'reflex':
+      return 3_000 + score * 4
   }
 }
 
@@ -147,6 +369,36 @@ async function redisPipeline(commands: (string | number)[][]): Promise<unknown[]
   return Array.isArray(data) ? data.map((item) => item?.result) : []
 }
 
+async function redisCommand(command: (string | number)[]): Promise<{ ok: boolean; result?: unknown }> {
+  const cfg = redisConfig()
+  if (!cfg) return { ok: false }
+  const res = await fetch(cfg.url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${cfg.token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(command),
+  })
+  if (!res.ok) return { ok: false }
+  const data = (await res.json()) as { result?: unknown; error?: string }
+  if (data.error) return { ok: false }
+  return { ok: true, result: data.result }
+}
+
+async function checkStartRateLimit(ipHash: string): Promise<string | null> {
+  const startKey = `arcade:rl:start:${ipHash}`
+  const results = await redisPipeline([
+    ['INCR', startKey],
+    ['EXPIRE', startKey, 60],
+  ])
+  const count = Number(results[0] ?? 0)
+  if (count > START_RL_PER_MIN) {
+    return 'Too many run requests — try again in a minute.'
+  }
+  return null
+}
+
 async function checkRateLimits(ipHash: string, initials: string): Promise<string | null> {
   const minKey = `arcade:rl:m:${ipHash}`
   const hourKey = `arcade:rl:h:${ipHash}`
@@ -192,17 +444,55 @@ async function redisGet(key: string): Promise<StoredEntry[]> {
   }
 }
 
-async function redisSet(key: string, entries: StoredEntry[]) {
-  const cfg = redisConfig()
-  if (!cfg) return
-  await fetch(`${cfg.url}/set/${encodeURIComponent(key)}`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${cfg.token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(entries),
-  })
+type AtomicSubmitResult =
+  | { status: 'ok' | 'unchanged'; entries: StoredEntry[] }
+  | { status: 'taken' }
+  | { status: 'replay' }
+  | { status: 'error' }
+
+async function atomicSubmitScore(params: {
+  game: GameId
+  initials: string
+  tokenHash: string
+  score: number
+  entry: StoredEntry
+  nonceRunId?: string
+}): Promise<AtomicSubmitResult> {
+  const boardKey = `arcade:v1:${params.game}`
+  const keys = params.nonceRunId
+    ? [boardKey, OWNERS_KEY, `arcade:v1:nonce:${params.nonceRunId}`]
+    : [boardKey, OWNERS_KEY]
+  const args: (string | number)[] = [
+    params.initials,
+    params.tokenHash,
+    params.score,
+    HIGHER_IS_BETTER[params.game] ? '1' : '0',
+    MAX_ENTRIES,
+    JSON.stringify(params.entry),
+    params.nonceRunId ? NONCE_TTL_SECONDS : 0,
+  ]
+
+  const res = await redisCommand(['EVAL', ATOMIC_SUBMIT_LUA, keys.length, ...keys, ...args])
+  if (!res.ok || !Array.isArray(res.result)) {
+    return { status: 'error' }
+  }
+
+  const [status, rawEntries] = res.result as [unknown, unknown]
+  if (status === 'taken') return { status: 'taken' }
+  if (status === 'replay') return { status: 'replay' }
+  if (status === 'ok' || status === 'unchanged') {
+    let entries: StoredEntry[] = []
+    if (typeof rawEntries === 'string' && rawEntries.length > 0) {
+      try {
+        const parsed = JSON.parse(rawEntries) as StoredEntry[]
+        if (Array.isArray(parsed)) entries = parsed
+      } catch {
+        entries = []
+      }
+    }
+    return { status, entries }
+  }
+  return { status: 'error' }
 }
 
 export default async function handler(req: ReqLike, res: ResLike) {
@@ -231,7 +521,15 @@ export default async function handler(req: ReqLike, res: ResLike) {
       return
     }
 
-    let body: { action?: string; game?: string; initials?: string; score?: number; meta?: string; token?: string }
+    let body: {
+      action?: string
+      game?: string
+      initials?: string
+      score?: number
+      meta?: string
+      token?: string
+      ticket?: unknown
+    }
     try {
       if (typeof req.body === 'string') {
         if (req.body.length > MAX_BODY_BYTES) {
@@ -260,6 +558,23 @@ export default async function handler(req: ReqLike, res: ResLike) {
       return
     }
     const tokenHash = hashPlayerToken(token)
+
+    // Stateless HMAC-SHA256 run-ticket issuance for replay & duration verification.
+    if (body.action === 'start') {
+      if (!body.game || !VALID_GAMES.has(body.game as GameId)) {
+        res.status(400).json({ error: 'Invalid game' })
+        return
+      }
+      const startLimitError = await checkStartRateLimit(hashedClientIp(req))
+      if (startLimitError) {
+        res.status(429).json({ error: startLimitError })
+        return
+      }
+      const secret = getHmacSecret(cfg.token)
+      const ticket = createRunTicket(secret, body.game as GameId, tokenHash)
+      res.status(200).json({ mode: 'global', ...ticket })
+      return
+    }
 
     // Dedicated tag-claim endpoint: enforces globally unique player names before saving.
     if (body.action === 'claim') {
@@ -298,6 +613,32 @@ export default async function handler(req: ReqLike, res: ResLike) {
       return
     }
 
+    // Verify stateless HMAC run ticket & physical duration floor when supplied (or required).
+    let verifiedRunId: string | undefined
+    const requireTicket = process.env.LEADERBOARD_REQUIRE_TICKET === 'true'
+    if (body.ticket !== undefined && body.ticket !== null) {
+      const ticket = parseRunTicket(body.ticket)
+      const secret = getHmacSecret(cfg.token)
+      if (!ticket || !verifyRunTicketMac(secret, ticket, game, tokenHash)) {
+        res.status(403).json({ error: 'Invalid run ticket' })
+        return
+      }
+      const now = Date.now()
+      const elapsed = now - ticket.issuedAt
+      if (elapsed < -TICKET_CLOCK_SKEW_MS || elapsed > TICKET_MAX_AGE_MS) {
+        res.status(400).json({ error: 'Run ticket expired' })
+        return
+      }
+      if (elapsed < minRunDurationMs(game, score)) {
+        res.status(400).json({ error: 'Run completed too quickly' })
+        return
+      }
+      verifiedRunId = ticket.runId
+    } else if (requireTicket) {
+      res.status(400).json({ error: 'Missing run ticket' })
+      return
+    }
+
     const cleanedInitials = (body.initials ?? 'YOU').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'YOU'
     const initials = BLOCKED_TAGS.has(cleanedInitials) ? 'YOU' : cleanedInitials
     const meta = typeof body.meta === 'string'
@@ -310,25 +651,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
       return
     }
 
-    // Enforce tag ownership so nobody can overwrite another player's scores or reuse their name.
-    const ownerStatus = await claimOrVerifyTag(initials, tokenHash)
-    if (ownerStatus === 'taken') {
-      res.status(409).json({ error: `"${initials}" is already taken.`, taken: true })
-      return
-    }
-
     const date = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-    const key = `arcade:v1:${game}`
-    const existing = await redisGet(key)
-    const higher = HIGHER_IS_BETTER[game]
-    const prev = existing.find((e) => e.initials === initials)
-    const isBetter = !prev || (higher ? score > prev.score : score < prev.score)
-
-    if (!isBetter) {
-      res.status(200).json({ mode: 'global', entries: existing })
-      return
-    }
-
     const entry: StoredEntry = {
       id: `g-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       game,
@@ -338,20 +661,31 @@ export default async function handler(req: ReqLike, res: ResLike) {
       date,
       source: 'global',
     }
-    // Keep only each player's single best score on the board.
-    const byPlayer = new Map<string, StoredEntry>()
-    for (const item of [...existing, entry]) {
-      const curr = byPlayer.get(item.initials)
-      if (!curr || (higher ? item.score > curr.score : item.score < curr.score)) {
-        byPlayer.set(item.initials, item)
-      }
-    }
-    const sorted = [...byPlayer.values()]
-      .sort((a, b) => (higher ? b.score - a.score : a.score - b.score))
-      .slice(0, MAX_ENTRIES)
 
-    await redisSet(key, sorted)
-    res.status(200).json({ mode: 'global', entries: sorted })
+    // Single atomic Redis Lua EVAL: tag ownership + one-time nonce SETNX + personal-best upsert + top-25 trim.
+    const outcome = await atomicSubmitScore({
+      game,
+      initials,
+      tokenHash,
+      score,
+      entry,
+      nonceRunId: verifiedRunId,
+    })
+
+    if (outcome.status === 'taken') {
+      res.status(409).json({ error: `"${initials}" is already taken.`, taken: true })
+      return
+    }
+    if (outcome.status === 'replay') {
+      res.status(409).json({ error: 'Run ticket already used' })
+      return
+    }
+    if (outcome.status === 'error') {
+      res.status(503).json({ error: 'Leaderboard temporarily unavailable' })
+      return
+    }
+
+    res.status(200).json({ mode: 'global', entries: outcome.entries })
     return
   }
 

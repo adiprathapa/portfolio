@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { AnimatedGradientBackground } from './ui/animated-gradient-background'
-import { FluidCursor } from './ui/fluid-cursor'
 import { LanguageTooltip } from './hero/LanguageTooltip'
 import { MagnifierLens } from './hero/MagnifierLens'
 import { ProfileCoin } from './hero/ProfileCoin'
@@ -97,7 +96,6 @@ export function Hero() {
       className="relative flex min-h-svh items-center justify-center overflow-hidden lg:h-full"
     >
       <AnimatedGradientBackground active={effectsActive && !prefersReducedMotion} />
-      <FluidCursor active={effectsActive && !prefersReducedMotion} />
 
       <motion.div
         className="relative z-10 flex w-full max-w-5xl flex-col-reverse items-center gap-8 px-6 text-center md:flex-row md:items-center md:gap-12 md:text-left"

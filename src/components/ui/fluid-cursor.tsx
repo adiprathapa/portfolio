@@ -367,14 +367,12 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
     resizeCanvas()
     initFramebuffers()
 
-    // --- Animation loop (demand-driven: 0% idle CPU/GPU) ---
+    // --- Animation loop (demand-driven: 0% idle CPU/GPU once dye fully dissipates) ---
     let lastUpdateTime = Date.now()
     let animFrameId = 0
     let lastInteractionTime = 0
     let lastScrollTime = 0
-    let hasRenderedSinceIdle = false
-    let cachedRect = canvas.getBoundingClientRect()
-    let needsResize = true
+    let needsResize = false
 
     function scheduleFrame() {
       if (!animFrameId && !document.hidden) {
@@ -392,26 +390,28 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
       }
       const now = performance.now()
       const isScrolling = now - lastScrollTime < 120
-      const shouldSimulate = !isScrolling && (pointer.moved || now - lastInteractionTime < 2500)
+      // With DENSITY_DISSIPATION = 2.0, after 3.5s dye decays to e^-7 < 1/255 (exact 0)
+      const isActive = pointer.moved || now - lastInteractionTime < 3500
 
-      if (shouldSimulate) {
-        const dt = calcDeltaTime()
-        applyInputs()
-        step(dt)
-        render()
-        hasRenderedSinceIdle = false
+      if (isActive) {
+        if (!isScrolling) {
+          const dt = calcDeltaTime()
+          applyInputs()
+          step(dt)
+          render()
+        } else {
+          lastUpdateTime = Date.now()
+        }
         animFrameId = requestAnimationFrame(update)
-      } else if (!hasRenderedSinceIdle) {
-        render()
-        hasRenderedSinceIdle = true
-      } else if (isScrolling) {
-        animFrameId = requestAnimationFrame(update)
+      } else {
+        // Dye has fully dissipated; clear once and sleep until next pointer input
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+        gl.clear(gl.COLOR_BUFFER_BIT)
       }
     }
     scheduleFrame()
 
-    function refreshRect() {
-      cachedRect = canvas.getBoundingClientRect()
+    function markResize() {
       needsResize = true
       scheduleFrame()
     }
@@ -420,21 +420,21 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
       if (document.hidden && animFrameId) {
         cancelAnimationFrame(animFrameId)
         animFrameId = 0
-      } else if (!document.hidden) {
+      } else if (!document.hidden && performance.now() - lastInteractionTime < 3500) {
         scheduleFrame()
       }
     }
 
     // --- Event listeners ---
     function handleMouseMove(e: MouseEvent) {
-      lastInteractionTime = performance.now()
-      const rect = cachedRect
+      const rect = canvas.getBoundingClientRect()
       const x = e.clientX - rect.left
       const y = e.clientY - rect.top
       if (x < 0 || x > rect.width || y < 0 || y > rect.height) {
         pointer.down = false
         return
       }
+      lastInteractionTime = performance.now()
       const posX = scaleByPixelRatio(x)
       const posY = scaleByPixelRatio(y)
       if (!pointer.down) {
@@ -459,12 +459,16 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
     }
 
     function handleTouchMove(e: TouchEvent) {
-      lastInteractionTime = performance.now()
       const touch = e.touches[0]
       if (!touch) return
-      const rect = cachedRect
+      const rect = canvas.getBoundingClientRect()
       const x = touch.clientX - rect.left
       const y = touch.clientY - rect.top
+      if (x < 0 || x > rect.width || y < 0 || y > rect.height) {
+        pointer.down = false
+        return
+      }
+      lastInteractionTime = performance.now()
       const posX = scaleByPixelRatio(x)
       const posY = scaleByPixelRatio(y)
       if (!pointer.down) {
@@ -494,12 +498,11 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
 
     function handleScroll() {
       lastScrollTime = performance.now()
-      cachedRect = canvas.getBoundingClientRect()
     }
 
-    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(refreshRect) : null
+    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(markResize) : null
     resizeObserver?.observe(canvas)
-    window.addEventListener('resize', refreshRect, { passive: true })
+    window.addEventListener('resize', markResize, { passive: true })
     document.addEventListener('visibilitychange', handleVisibility)
     window.addEventListener('mousemove', handleMouseMove, { passive: true })
     window.addEventListener('scroll', handleScroll, { passive: true })
@@ -848,7 +851,7 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
     return () => {
       if (animFrameId) cancelAnimationFrame(animFrameId)
       resizeObserver?.disconnect()
-      window.removeEventListener('resize', refreshRect)
+      window.removeEventListener('resize', markResize)
       document.removeEventListener('visibilitychange', handleVisibility)
       window.removeEventListener('mousemove', handleMouseMove)
       window.removeEventListener('scroll', handleScroll)

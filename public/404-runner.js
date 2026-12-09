@@ -55,7 +55,6 @@
   // Each point pickup plays the next voiced chord/note of Clair de Lune in D-flat major
   var pianoBus = null;
   var pianoDelayA = null;
-  var pianoDelayB = null;
   var clairIdx = 0;
   var soundBtn = null;
 
@@ -63,61 +62,29 @@
     return 440 * Math.pow(2, (m - 69) / 12);
   }
 
-  // Exact 1905 E. Fromont Urtext transcription of Debussy's Clair de Lune (D-flat major, 9/8)
-  // Each pickup triggers the next authentic musical gesture:
-  //   { lh: [bass/chord MIDI...], seq: [[dtSec, [rh MIDI...], durSec, amp], ...] }
-  // Gesture timing scales smoothly with runner speed so the music accelerates as the run speeds up!
-  var CLAIR_GESTURES = [
-    // m.1: pp pickup F4+Ab4 -> iconic F5+Ab5
-    { lh: [], seq: [[0.0, [65, 68], 1.6, 0.085], [0.16, [77, 80], 2.4, 0.165]] },
-    // m.1-2: Db5+F5 held
-    { lh: [65, 68], seq: [[0.0, [73, 77], 2.5, 0.16]] },
-    // m.2: Eb5+C5 -> F5+Db5 -> Eb5+C5 (over Gb4+A4)
-    { lh: [66, 69], seq: [[0.0, [72, 75], 0.55, 0.145], [0.17, [73, 77], 0.55, 0.155], [0.34, [72, 75], 2.1, 0.16]] },
-    // m.3: Eb5+C5 -> Db5+Bb4 -> Eb5+C5 -> F5+Db5 (over F4+Ab4)
-    { lh: [65, 68], seq: [[0.0, [72, 75], 0.48, 0.14], [0.16, [70, 73], 0.48, 0.145], [0.32, [72, 75], 0.52, 0.15], [0.49, [73, 77], 1.8, 0.16]] },
-    // m.4: Db5+Bb4 -> C5+Ab4 -> Db5+Bb4 -> C5+Ab4 (over Eb4+Gb4)
-    { lh: [63, 66], seq: [[0.0, [70, 73], 0.48, 0.14], [0.16, [68, 72], 0.48, 0.145], [0.32, [70, 73], 0.48, 0.15], [0.48, [68, 72], 2.1, 0.16]] },
-    // m.5a: C5 -> Bb4 -> C5 -> Bb4 -> Eb5 (over Db4+Eb4+Gb4)
-    { lh: [61, 63, 66], seq: [[0.0, [72], 0.45, 0.145], [0.15, [70], 0.45, 0.14], [0.30, [72], 0.45, 0.15], [0.45, [70], 0.45, 0.145], [0.60, [75], 1.4, 0.165]] },
-    // m.5b: Bb4 -> Ab4 -> Bb4 -> Ab4 (over C4+Eb4+Gb4)
-    { lh: [60, 63, 66], seq: [[0.0, [70], 0.45, 0.145], [0.16, [68], 0.45, 0.14], [0.32, [70], 0.45, 0.15], [0.48, [68], 1.8, 0.155]] },
-    // m.6: Ab4 -> Gb4 -> Ab4 -> Gb4 -> F4 (over Bb3+Db4+Eb4)
-    { lh: [58, 61, 63], seq: [[0.0, [68], 0.45, 0.145], [0.16, [66], 0.45, 0.14], [0.32, [68], 0.45, 0.145], [0.48, [66], 0.8, 0.145], [0.68, [65], 1.8, 0.15]] },
-    // m.7a: F4 -> Gb4 -> F4 -> Bb4 (over Ab3+Bb3+Db4)
-    { lh: [56, 58, 61], seq: [[0.0, [65], 0.45, 0.14], [0.16, [66], 0.45, 0.145], [0.32, [65], 0.45, 0.14], [0.48, [70], 1.4, 0.155]] },
-    // m.7b: F4 -> Eb4 -> F4 -> Eb4 (over Gb3+Bb3+Db4)
-    { lh: [54, 58, 61], seq: [[0.0, [65], 0.45, 0.14], [0.16, [63], 0.45, 0.14], [0.32, [65], 0.45, 0.145], [0.48, [63], 1.6, 0.15]] },
-    // m.8: Eb4 -> Db4 -> Eb4 -> Db4 -> C4 (warm cadence)
-    { lh: [53, 56, 58], seq: [[0.0, [63], 0.45, 0.14], [0.16, [61], 0.45, 0.14], [0.32, [63], 0.45, 0.145], [0.48, [61], 0.85, 0.145], [0.68, [60], 2.0, 0.15]] },
-
-    // mm. 9-14: Lush octave-doubled repeat with deep bass
-    // m.9: Db3+Ab3 -> F5+Ab5 -> Db5+F5
-    { lh: [49, 56, 65], seq: [[0.0, [77, 80], 1.6, 0.175], [0.34, [73, 77], 2.1, 0.165]] },
-    // m.10: Db5+F5 -> Eb5 -> F5 -> Eb5 (over Gb2+Db3+Gb3+Bb3)
-    { lh: [42, 49, 54, 58], seq: [[0.0, [73, 77], 0.48, 0.155], [0.16, [75], 0.48, 0.16], [0.32, [77], 0.48, 0.165], [0.48, [75], 2.0, 0.165]] },
-    // m.11: Eb5 -> Db5 -> Eb5 -> Ab5 -> F5 (over F2+Db3+F3+Ab3)
-    { lh: [41, 49, 53, 56], seq: [[0.0, [75], 0.45, 0.155], [0.15, [73], 0.45, 0.155], [0.30, [75], 0.45, 0.16], [0.46, [68, 73, 80], 1.4, 0.18], [0.74, [65, 73, 77], 1.9, 0.17]] },
-    // m.12: F5 -> Eb5 -> F5 -> Eb5 -> Db5 (over Gb2+Db3+Gb3+Bb3)
-    { lh: [42, 49, 54, 58], seq: [[0.0, [77], 0.45, 0.16], [0.15, [75], 0.45, 0.155], [0.30, [77], 0.45, 0.16], [0.46, [75], 0.85, 0.16], [0.68, [73], 2.0, 0.165]] },
-    // m.13: Db5 -> Eb5 -> Bb5 -> Ab5 -> F5 (soaring climax)
-    { lh: [44, 53, 59], seq: [[0.0, [73], 0.45, 0.16], [0.16, [75], 0.45, 0.165], [0.32, [70, 82], 0.9, 0.185], [0.54, [68, 80], 1.0, 0.18], [0.76, [65, 77], 1.8, 0.17]] },
-    // m.14: F5 -> Eb5 -> F5 -> Eb5 -> Db5 -> Bb4
-    { lh: [46, 53, 58], seq: [[0.0, [77], 0.42, 0.16], [0.14, [75], 0.42, 0.155], [0.28, [77], 0.42, 0.16], [0.42, [75], 0.48, 0.155], [0.58, [73], 0.65, 0.155], [0.74, [70], 2.0, 0.16]] },
-
-    // mm. 27-32: Un poco mosso — famous shimmering 16th-note D-flat moonlight arpeggios!
-    // m.27a: Db3-Ab3-Db4-F4-Ab4-Db5 + F5+Ab5
-    { lh: [49], seq: [[0.0, [56, 77, 80], 1.7, 0.155], [0.09, [61], 1.5, 0.095], [0.18, [65], 1.5, 0.10], [0.27, [68], 1.5, 0.11], [0.36, [73], 1.6, 0.12]] },
-    // m.27b: F2-C3-F3-Ab3-C4-F4 + Ab5+Cb6 -> Db6
-    { lh: [41], seq: [[0.0, [48, 80, 83], 1.6, 0.16], [0.09, [53], 1.4, 0.095], [0.18, [56], 1.4, 0.10], [0.27, [60], 1.4, 0.11], [0.36, [65, 85], 1.9, 0.165]] },
-    // m.29: Db3 arpeggio + F5+Db6 -> Ab5+Eb6 -> Db6+F6
-    { lh: [49], seq: [[0.0, [56, 65, 73], 1.5, 0.15], [0.10, [61], 1.4, 0.095], [0.20, [68, 75], 1.5, 0.16], [0.32, [73, 77], 1.9, 0.17]] },
-    // m.30: Eb3-Bb3-Eb4-G4-Bb4-Eb5 + G5 -> F5 -> Db5
-    { lh: [51], seq: [[0.0, [58, 75, 79], 1.4, 0.16], [0.11, [63], 1.3, 0.10], [0.22, [67, 73, 77], 1.4, 0.16], [0.35, [70, 73], 1.8, 0.155]] },
-    // m.31: Ab2-Eb3-Gb3-Bb3-C4-Gb4 + Bb4 -> C5 -> F5
-    { lh: [44], seq: [[0.0, [51, 70], 1.5, 0.15], [0.09, [54], 1.3, 0.095], [0.18, [58], 1.3, 0.10], [0.27, [60, 72], 1.4, 0.155], [0.38, [66, 77], 2.0, 0.17]] },
-    // m.33-34: Eb3-Bb3-Eb4-Gb4-Bb4 + Gb5 -> F5 -> Eb5 -> Bb5 -> Ab5 (resolves back to m.1!)
-    { lh: [51], seq: [[0.0, [58, 78], 1.4, 0.165], [0.11, [63, 77], 1.4, 0.155], [0.22, [66, 75], 1.4, 0.155], [0.34, [70, 82], 1.6, 0.175], [0.48, [68, 80], 2.3, 0.17]] }
+  // Exact 1905 E. Fromont Urtext melody of Debussy's Clair de Lune (D-flat major)
+  // ONE clean piano note per pickup: [melodyMidi, gapMult (0.65 = quick eighth, 1.0 = normal, 1.25 = held)]
+  var CLAIR_MELODY = [
+    // mm. 1-2: Ab5 -> F5 -> Eb5 -> F5 -> Eb5
+    [80, 1.25], [77, 1.25], [75, 0.65], [77, 0.65], [75, 1.25],
+    // m. 3: Db5 -> Eb5 -> Db5 -> F5 -> Db5
+    [73, 0.65], [75, 0.65], [73, 0.80], [77, 0.90], [73, 1.15],
+    // m. 4: C5 -> Db5 -> C5
+    [72, 0.65], [73, 0.65], [72, 1.25],
+    // m. 5: Bb4 -> C5 -> Bb4 -> Eb5 -> Bb4 -> Ab4 -> Bb4 -> Ab4
+    [70, 0.65], [72, 0.65], [70, 0.65], [75, 0.90], [70, 0.65], [68, 0.65], [70, 0.65], [68, 1.15],
+    // m. 6: Gb4 -> Ab4 -> Gb4 -> F4
+    [66, 0.65], [68, 0.65], [66, 0.90], [65, 1.20],
+    // m. 7: F4 -> Gb4 -> F4 -> Bb4 -> F4 -> Eb4 -> F4 -> Eb4
+    [65, 0.65], [66, 0.65], [65, 0.65], [70, 0.90], [65, 0.65], [63, 0.65], [65, 0.65], [63, 1.15],
+    // m. 8: Db4 -> Eb4 -> Db4 -> C4
+    [61, 0.65], [63, 0.65], [61, 0.90], [60, 1.25],
+    // mm. 9-14: High repeat
+    [80, 1.25], [77, 1.25], [75, 0.65], [77, 0.65], [75, 1.20],
+    [73, 0.65], [75, 0.65], [80, 1.05], [77, 1.20],
+    [75, 0.65], [77, 0.65], [75, 0.90], [73, 1.15],
+    [73, 0.65], [75, 0.65], [82, 1.00], [80, 1.00], [77, 1.15],
+    [75, 0.65], [77, 0.65], [75, 0.80], [73, 0.90], [70, 1.25]
   ];
 
   function ensurePianoBus(c) {
@@ -125,42 +92,26 @@
     pianoBus = c.createGain();
     pianoBus.gain.setValueAtTime(1.0, c.currentTime);
     var dry = c.createGain();
-    dry.gain.value = 0.80;
+    dry.gain.value = 0.88;
     pianoBus.connect(dry);
     dry.connect(c.destination);
 
-    // Dual-tap warm concert-hall sustain reverb
+    // Subtle single-tap hall shimmer (low feedback so fast notes stay crystal clear)
     pianoDelayA = c.createDelay(1.0);
-    pianoDelayA.delayTime.value = 0.19;
+    pianoDelayA.delayTime.value = 0.21;
     var fbA = c.createGain();
-    fbA.gain.value = 0.28;
+    fbA.gain.value = 0.14;
     var dampA = c.createBiquadFilter();
     dampA.type = 'lowpass';
-    dampA.frequency.value = 1800;
+    dampA.frequency.value = 1500;
     var wetA = c.createGain();
-    wetA.gain.value = 0.24;
+    wetA.gain.value = 0.14;
     pianoBus.connect(pianoDelayA);
     pianoDelayA.connect(dampA);
     dampA.connect(fbA);
     fbA.connect(pianoDelayA);
     dampA.connect(wetA);
     wetA.connect(c.destination);
-
-    pianoDelayB = c.createDelay(1.0);
-    pianoDelayB.delayTime.value = 0.34;
-    var fbB = c.createGain();
-    fbB.gain.value = 0.24;
-    var dampB = c.createBiquadFilter();
-    dampB.type = 'lowpass';
-    dampB.frequency.value = 1300;
-    var wetB = c.createGain();
-    wetB.gain.value = 0.22;
-    pianoBus.connect(pianoDelayB);
-    pianoDelayB.connect(dampB);
-    dampB.connect(fbB);
-    fbB.connect(pianoDelayB);
-    dampB.connect(wetB);
-    wetB.connect(c.destination);
     return pianoBus;
   }
 
@@ -168,89 +119,52 @@
     var freq = midiToHz(midi);
     var lpf = c.createBiquadFilter();
     lpf.type = 'lowpass';
-    lpf.Q.value = 0.7;
-    var bright = Math.min(4600, 1800 + (midi - 48) * 65);
+    lpf.Q.value = 0.5;
+    var bright = Math.min(3600, 1600 + (midi - 48) * 45);
     lpf.frequency.setValueAtTime(bright, t0);
-    lpf.frequency.exponentialRampToValueAtTime(620, t0 + dur * 0.75);
+    lpf.frequency.exponentialRampToValueAtTime(700, t0 + dur * 0.7);
 
     var g = c.createGain();
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(amp, t0 + 0.006);
-    g.gain.exponentialRampToValueAtTime(amp * 0.42, t0 + 0.22);
+    g.gain.linearRampToValueAtTime(amp, t0 + 0.007);
+    g.gain.exponentialRampToValueAtTime(amp * 0.36, t0 + 0.18);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
-    // Detuned unison strings (triangle + sine blend) for authentic acoustic piano shimmer
+    // Pure acoustic piano fundamental + soft decaying 2nd harmonic
     var o1 = c.createOscillator();
     o1.type = 'triangle';
-    o1.frequency.setValueAtTime(freq * 0.9993, t0);
-    var o1b = c.createOscillator();
-    o1b.type = 'sine';
-    o1b.frequency.setValueAtTime(freq * 1.0007, t0);
-    var g1b = c.createGain();
-    g1b.gain.setValueAtTime(0.65, t0);
-
-    // 2nd & 3rd harmonics decaying faster than fundamental (real piano string physics)
+    o1.frequency.setValueAtTime(freq, t0);
     var o2 = c.createOscillator();
     o2.type = 'sine';
     o2.frequency.setValueAtTime(freq * 2, t0);
     var g2 = c.createGain();
-    g2.gain.setValueAtTime(0.28, t0);
-    g2.gain.exponentialRampToValueAtTime(0.008, t0 + dur * 0.38);
-
-    var o3 = c.createOscillator();
-    o3.type = 'sine';
-    o3.frequency.setValueAtTime(freq * 3, t0);
-    var g3 = c.createGain();
-    g3.gain.setValueAtTime(0.11, t0);
-    g3.gain.exponentialRampToValueAtTime(0.002, t0 + dur * 0.2);
+    g2.gain.setValueAtTime(0.22, t0);
+    g2.gain.exponentialRampToValueAtTime(0.005, t0 + dur * 0.35);
 
     o1.connect(lpf);
-    o1b.connect(g1b);
-    g1b.connect(lpf);
     o2.connect(g2);
     g2.connect(lpf);
-    o3.connect(g3);
-    g3.connect(lpf);
     lpf.connect(g);
     g.connect(bus);
 
     o1.start(t0);
-    o1b.start(t0);
     o2.start(t0);
-    o3.start(t0);
-    o1.stop(t0 + dur + 0.05);
-    o1b.stop(t0 + dur + 0.05);
-    o2.stop(t0 + dur + 0.05);
-    o3.stop(t0 + dur + 0.05);
+    o1.stop(t0 + dur + 0.04);
+    o2.stop(t0 + dur + 0.04);
   }
 
-  function playClairGesture(lv, boost) {
+  function playClairSingleNote(boost) {
     try {
       var c = getAudioCtx();
       if (!c) return;
       var bus = ensurePianoBus(c);
-      var g = CLAIR_GESTURES[clairIdx];
-      clairIdx = (clairIdx + 1) % CLAIR_GESTURES.length;
+      var entry = CLAIR_MELODY[clairIdx];
+      clairIdx = (clairIdx + 1) % CLAIR_MELODY.length;
       var now = c.currentTime;
-      // Gently accelerate piano phrasing as the runner speeds up through levels
-      var tempoScale = Math.max(0.55, 1.0 - ((lv || 1) - 1) * 0.09);
-      // Soft warm left-hand harmonic bed
-      for (var b = 0; b < g.lh.length; b++) {
-        schedulePianoNote(c, bus, g.lh[b], now + b * 0.014, 2.1 * tempoScale + 0.5, 0.055);
-      }
-      // Expressive right-hand melody/turn/arpeggio gesture
-      for (var s = 0; s < g.seq.length; s++) {
-        var step = g.seq[s];
-        var t0 = now + step[0] * tempoScale;
-        var notes = step[1];
-        var dur = Math.max(0.42, step[2] * tempoScale);
-        var amp = step[3] * (boost ? 1.12 : 1.0);
-        for (var n = 0; n < notes.length; n++) {
-          // Highest note in the chord sings slightly louder than inner harmony
-          var isTop = n === notes.length - 1;
-          schedulePianoNote(c, bus, notes[n], t0 + n * 0.008, dur, isTop ? amp : amp * 0.62);
-        }
-      }
+      var midi = entry[0];
+      var dur = entry[1] >= 1.1 ? 1.25 : 0.72;
+      // One single clean piano note per pickup — never clashes or overlaps
+      schedulePianoNote(c, bus, midi, now, dur, boost ? 0.21 : 0.18);
     } catch (e) {}
   }
 
@@ -293,7 +207,7 @@
     syncSoundButton();
     if (next) {
       clairIdx = 0;
-      playClairGesture(1, false);
+      playClairSingleNote(false);
     }
   }
 
@@ -723,8 +637,10 @@
       items.push({ x: w + 55, lane: safeLane, targetLane: safeLane, kind: 'fish', speed: speed });
     }
 
-    // Tightening spawn interval as speed ramps up
-    return Math.max(0.36, 0.90 - elapsedSec * 0.0085 - (lv - 1) * 0.055);
+    // Tightening spawn interval shaped gently by the Clair de Lune note rhythm
+    var baseGap = Math.max(0.36, 0.86 - elapsedSec * 0.0085 - (lv - 1) * 0.055);
+    var gapMult = CLAIR_MELODY[(waveCount - 1) % CLAIR_MELODY.length][1];
+    return Math.max(0.28, baseGap * gapMult);
   }
 
   function setLane(nextLane) {
@@ -1063,14 +979,14 @@
           score += gained;
           scoreEl.textContent = String(score);
           comboEl.textContent = 'x' + mult;
-          playClairGesture(lv, it.kind === 'coffee');
+          playClairSingleNote(it.kind === 'coffee');
           burst(it.x, iy, it.kind === 'coffee' ? '#38BDF8' : '#0671A4', it.kind === 'coffee' ? 14 : 9);
           addPopup(it.x, iy - 16, '+' + gained, it.kind === 'coffee' ? '#B45309' : '#0671A4');
           items.splice(i, 1);
           continue;
         } else if (it.kind === 'shield') {
           shield = true;
-          playClairGesture(lv, true);
+          playClairSingleNote(true);
           burst(it.x, iy, '#1A9FD4', 16);
           addPopup(it.x, iy - 16, 'SHIELD!', '#0671A4');
           items.splice(i, 1);

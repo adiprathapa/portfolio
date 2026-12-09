@@ -516,3 +516,130 @@ pub extern "C" fn gradient_blobs_step(t: f32) {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// 7. Card Platformer AABB landing solver (zero-alloc linear memory)
+//    Stride = 3 floats per platform: [left, right, top]
+// ---------------------------------------------------------------------------
+const MAX_PLATFORMS: usize = 64;
+static mut PLATFORM_RECTS: [f32; MAX_PLATFORMS * 3] = [0.0; MAX_PLATFORMS * 3];
+
+#[no_mangle]
+pub extern "C" fn platform_rects_ptr() -> *mut f32 {
+    core::ptr::addr_of_mut!(PLATFORM_RECTS) as *mut f32
+}
+
+#[no_mangle]
+pub extern "C" fn platformer_find_landing(
+    count: usize,
+    x: f32,
+    foot_half: f32,
+    prev_bottom: f32,
+    next_bottom: f32,
+    land_tol: f32,
+) -> i32 {
+    let n = if count > MAX_PLATFORMS { MAX_PLATFORMS } else { count };
+    let foot_r = x + foot_half;
+    let foot_l = x - foot_half;
+    unsafe {
+        let mut i = 0;
+        while i < n {
+            let b = i * 3;
+            let left = PLATFORM_RECTS[b];
+            let right = PLATFORM_RECTS[b + 1];
+            let top = PLATFORM_RECTS[b + 2];
+            if foot_r >= left && foot_l <= right && prev_bottom <= top + land_tol && next_bottom >= top - 2.0 {
+                return i as i32;
+            }
+            i += 1;
+        }
+    }
+    -1
+}
+
+// ---------------------------------------------------------------------------
+// 8. Contribution Snake grid navigation & O(N) reservoir bonus picker
+//    Layout: cell index = c * rows + r (max 512 cells)
+// ---------------------------------------------------------------------------
+const MAX_SNAKE_CELLS: usize = 512;
+static mut SNAKE_GRID: [i8; MAX_SNAKE_CELLS] = [0; MAX_SNAKE_CELLS];
+static mut SNAKE_OCC: [u8; MAX_SNAKE_CELLS] = [0; MAX_SNAKE_CELLS];
+
+#[no_mangle]
+pub extern "C" fn snake_grid_ptr() -> *mut i8 {
+    core::ptr::addr_of_mut!(SNAKE_GRID) as *mut i8
+}
+
+#[no_mangle]
+pub extern "C" fn snake_occ_ptr() -> *mut u8 {
+    core::ptr::addr_of_mut!(SNAKE_OCC) as *mut u8
+}
+
+/// Advances (head_c, head_r) in dir (0=UP, 1=DOWN, 2=LEFT, 3=RIGHT), wrapping edges
+/// and skipping empty calendar pad cells (-1). Returns packed (c << 8) | r.
+#[no_mangle]
+pub extern "C" fn snake_step_head(cols: i32, rows: i32, mut c: i32, mut r: i32, dir: i32) -> i32 {
+    if cols <= 0 || rows <= 0 {
+        return -1;
+    }
+    let max_steps = cols * rows;
+    let mut skipped = 0;
+    loop {
+        match dir {
+            0 => r -= 1,
+            1 => r += 1,
+            2 => c -= 1,
+            _ => c += 1,
+        }
+        if r < 0 {
+            r = rows - 1;
+        } else if r >= rows {
+            r = 0;
+        }
+        if c < 0 {
+            c = cols - 1;
+        } else if c >= cols {
+            c = 0;
+        }
+        let idx = (c * rows + r) as usize;
+        if idx >= MAX_SNAKE_CELLS {
+            return (c << 8) | r;
+        }
+        let cell = unsafe { SNAKE_GRID[idx] };
+        if cell != -1 || skipped >= max_steps {
+            return (c << 8) | r;
+        }
+        skipped += 1;
+    }
+}
+
+/// Single-pass O(cols * rows) reservoir sampler for an open bonus cell (value == 0, unoccupied).
+#[no_mangle]
+pub extern "C" fn snake_pick_bonus(cols: i32, rows: i32, mut rng: u32) -> i32 {
+    let total = (cols * rows) as usize;
+    let limit = if total > MAX_SNAKE_CELLS { MAX_SNAKE_CELLS } else { total };
+    if rng == 0 {
+        rng = 0x9e37_79b9;
+    }
+    let mut seen = 0u32;
+    let mut picked = -1i32;
+    unsafe {
+        let mut idx = 0usize;
+        while idx < limit {
+            if SNAKE_GRID[idx] == 0 && SNAKE_OCC[idx] == 0 {
+                seen += 1;
+                // Xorshift32
+                rng ^= rng << 13;
+                rng ^= rng >> 17;
+                rng ^= rng << 5;
+                if rng % seen == 0 {
+                    let c = (idx as i32) / rows;
+                    let r = (idx as i32) % rows;
+                    picked = (c << 8) | r;
+                }
+            }
+            idx += 1;
+        }
+    }
+    picked
+}

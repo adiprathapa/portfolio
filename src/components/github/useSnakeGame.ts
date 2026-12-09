@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPTY_CELL, ROWS } from './contributions'
 import { recordArcadeScore } from '../../lib/arcadeScores'
+import { getLoadedSimWasm, loadSimWasm } from '../../lib/simWasm'
+
+const DIR_CODE: Record<Direction, number> = { UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 }
 
 export type SnakePhase = 'idle' | 'playing' | 'over'
 type Direction = 'UP' | 'DOWN' | 'LEFT' | 'RIGHT'
@@ -89,26 +92,44 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
     if (queued) direction.current = queued
 
     let { r, c } = body[0]
+    const wasm = getLoadedSimWasm()
+    if (!wasm) void loadSimWasm()
 
-    const advance = () => {
-      if (direction.current === 'UP') r--
-      else if (direction.current === 'DOWN') r++
-      else if (direction.current === 'LEFT') c--
-      else c++
+    if (wasm && cols * ROWS <= 512) {
+      const gridBuf = wasm.snakeGrid
+      for (let cc = 0; cc < cols; cc++) {
+        const col = g[cc]
+        const base = cc * ROWS
+        for (let rr = 0; rr < ROWS; rr++) {
+          gridBuf[base + rr] = col?.[rr] ?? EMPTY_CELL
+        }
+      }
+      const packed = wasm.snakeStepHead(cols, ROWS, c, r, DIR_CODE[direction.current])
+      if (packed >= 0) {
+        c = packed >> 8
+        r = packed & 0xff
+      }
+    } else {
+      const advance = () => {
+        if (direction.current === 'UP') r--
+        else if (direction.current === 'DOWN') r++
+        else if (direction.current === 'LEFT') c--
+        else c++
 
-      if (r < 0) r = ROWS - 1
-      if (r >= ROWS) r = 0
-      if (c < 0) c = cols - 1
-      if (c >= cols) c = 0
-    }
+        if (r < 0) r = ROWS - 1
+        if (r >= ROWS) r = 0
+        if (c < 0) c = cols - 1
+        if (c >= cols) c = 0
+      }
 
-    advance()
-    // Calendar pad cells are visual blanks, so skip over them in the current
-    // direction and let them behave like part of the wrapped edge.
-    let skipped = 0
-    while (g[c]?.[r] === EMPTY_CELL && skipped < ROWS * cols) {
       advance()
-      skipped++
+      // Calendar pad cells are visual blanks, so skip over them in the current
+      // direction and let them behave like part of the wrapped edge.
+      let skipped = 0
+      while (g[c]?.[r] === EMPTY_CELL && skipped < ROWS * cols) {
+        advance()
+        skipped++
+      }
     }
 
     const now = performance.now()
@@ -117,16 +138,29 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
       setBonusCell(null)
     }
     if (!bonusRef.current && now >= nextBonusAt.current && scoreRef.current >= 3) {
-      const open: Cell[] = []
-      for (let cc = 0; cc < cols; cc++) {
-        for (let rr = 0; rr < ROWS; rr++) {
-          if (g[cc]?.[rr] === 0 && !body.some((s) => s.c === cc && s.r === rr)) {
-            open.push({ c: cc, r: rr })
+      let picked: Cell | null = null
+      if (wasm && cols * ROWS <= 512) {
+        const occBuf = wasm.snakeOcc
+        occBuf.fill(0, 0, cols * ROWS)
+        for (let i = 0; i < body.length; i++) {
+          const idx = body[i].c * ROWS + body[i].r
+          if (idx >= 0 && idx < 512) occBuf[idx] = 1
+        }
+        const seed = ((now * 1000) | 0) ^ (scoreRef.current * 2654435761)
+        const packed = wasm.snakePickBonus(cols, ROWS, seed >>> 0)
+        if (packed >= 0) picked = { c: packed >> 8, r: packed & 0xff }
+      } else {
+        const open: Cell[] = []
+        for (let cc = 0; cc < cols; cc++) {
+          for (let rr = 0; rr < ROWS; rr++) {
+            if (g[cc]?.[rr] === 0 && !body.some((s) => s.c === cc && s.r === rr)) {
+              open.push({ c: cc, r: rr })
+            }
           }
         }
+        if (open.length > 0) picked = open[Math.floor(Math.random() * open.length)]
       }
-      if (open.length > 0) {
-        const picked = open[Math.floor(Math.random() * open.length)]
+      if (picked) {
         bonusRef.current = { cell: picked, expiresAt: now + 7000 }
         setBonusCell(picked)
         nextBonusAt.current = now + 13000

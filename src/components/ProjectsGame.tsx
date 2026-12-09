@@ -675,11 +675,40 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       const footHalf = CAPOO_W * 0.22
       let landed = false
       if (vy.current >= 0 && t > dropThroughUntil.current) {
-        for (const word of words) {
-          if (x.current + footHalf < word.left || x.current - footHalf > word.right) continue
-          if (prevY + CAPOO_H > word.top + LAND_TOLERANCE || nextY + CAPOO_H < word.top - 2) continue
-          if (isWordCovered(word)) continue
-          nextY = word.top - CAPOO_H
+        const wasm = wasmRef.current
+        let hitWord: (typeof words)[number] | null = null
+        if (wasm && words.length > 0) {
+          const rectBuf = wasm.platformRects
+          const limit = Math.min(words.length, 64)
+          for (let i = 0; i < limit; i++) {
+            const b = i * 3
+            rectBuf[b] = words[i].left
+            rectBuf[b + 1] = words[i].right
+            rectBuf[b + 2] = words[i].top
+          }
+          const idx = wasm.platformerFindLanding(
+            limit,
+            x.current,
+            footHalf,
+            prevY + CAPOO_H,
+            nextY + CAPOO_H,
+            LAND_TOLERANCE,
+          )
+          if (idx >= 0 && !isWordCovered(words[idx])) {
+            hitWord = words[idx]
+          }
+        }
+        if (!hitWord) {
+          for (const word of words) {
+            if (x.current + footHalf < word.left || x.current - footHalf > word.right) continue
+            if (prevY + CAPOO_H > word.top + LAND_TOLERANCE || nextY + CAPOO_H < word.top - 2) continue
+            if (isWordCovered(word)) continue
+            hitWord = word
+            break
+          }
+        }
+        if (hitWord) {
+          nextY = hitWord.top - CAPOO_H
           if (!wasGrounded.current && vy.current > 180) {
             squash.current = -0.85
             spawnBurst(x.current, nextY + CAPOO_H, 'rgba(6, 113, 164, 0.38)', 4)
@@ -687,8 +716,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
           vy.current = 0
           landed = true
           airJumpsLeft.current = 1
-          reachedSlug.current = word.key
-          break
+          reachedSlug.current = hitWord.key
         }
       }
       wasGrounded.current = landed

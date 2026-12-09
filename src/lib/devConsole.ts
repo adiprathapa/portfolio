@@ -90,14 +90,17 @@ function inspectMemory(sim: SimWasm): WasmDiagnostics['memory'] {
   const views: Array<[string, ArrayBufferView & { length: number }, string]> = [
     ['frontYs', sim.frontYs, 'Float32Array'],
     ['backYs', sim.backYs, 'Float32Array'],
+    ['foamThick', sim.foamThick, 'Float32Array'],
     ['v', sim.v, 'Float32Array'],
     ['particles', sim.particles, 'Float32Array'],
-    ['confetti', sim.confetti, 'Float32Array'],
-    ['confettiColors', sim.confettiColors, 'Uint8Array'],
+    ['confettiOut', sim.confettiOut, 'Float32Array'],
+    ['confettiOutColors', sim.confettiOutColors, 'Uint8Array'],
     ['blobXY', sim.blobXY, 'Float32Array'],
     ['platformRects', sim.platformRects, 'Float32Array'],
     ['snakeGrid', sim.snakeGrid, 'Int8Array'],
     ['snakeOcc', sim.snakeOcc, 'Uint8Array'],
+    ['snakeBody', sim.snakeBody, 'Uint16Array'],
+    ['snakePath', sim.snakePath, 'Uint16Array'],
   ]
   return {
     byteLength: buf.byteLength,

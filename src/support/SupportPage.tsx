@@ -10,6 +10,7 @@ import {
 import { ArrowIcon } from '../components/ui/icons'
 import { SITE } from '../data/site'
 import { posthog } from '../lib/analytics'
+import { playBubble } from '../lib/arcadeAudio'
 import { loadSimWasm, type SimWasm } from '../lib/simWasm'
 import { COLOR, PRIMARY, SHADOW, TEXT } from '../lib/theme'
 
@@ -466,6 +467,7 @@ function InteractiveCup({
         const colIdx = Math.max(0, Math.min(COLS - 1, Math.round(((drop.x - LEFT_X) / (RIGHT_X - LEFT_X)) * (COLS - 1))))
         if (drop.vy > 0 && drop.y >= activeFrontYs[colIdx] + 2) {
           drop.active = false
+          playBubble(drop.r * 4)
           if (wasmSim) {
             wasmSim.liquidImpulse(colIdx, Math.min(4.5, drop.vy * 0.45), 2.2)
           } else {
@@ -558,6 +560,7 @@ function InteractiveCup({
       const sim = simRef.current
       const clampedX = Math.max(LEFT_X + 14, Math.min(RIGHT_X - 14, pt.x))
       const centerCol = Math.round(((clampedX - LEFT_X) / (RIGHT_X - LEFT_X)) * (COLS - 1))
+      playBubble(14)
 
       // Mass-conserving dipole momentum shockwave at click point.
       if (wasmRef.current) {

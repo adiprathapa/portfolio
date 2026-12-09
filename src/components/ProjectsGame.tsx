@@ -27,6 +27,7 @@ import {
   wordRects,
 } from './platformer/level'
 import { useIsMobile } from '../hooks/useMediaQuery'
+import { playStreak, playWinChime } from '../lib/arcadeAudio'
 import { recordArcadeScore } from '../lib/arcadeScores'
 import { loadSimWasm, type SimWasm } from '../lib/simWasm'
 import { launchThemeConfetti, THEME_CONFETTI_COLORS } from '../lib/themeConfetti'
@@ -701,6 +702,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
           star.collected = true
           starsCountRef.current += 1
           setStarsCollected(starsCountRef.current)
+          playStreak(starsCountRef.current)
           THEME_CONFETTI_COLORS.slice(0, 4).forEach((c) => spawnBurst(sx, sy, c, 3))
           spawnPopup(sx, sy - 14, '-0.5s', '#0671A4')
           continue
@@ -971,6 +973,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
           }
           spawnPopup((flag.left + flag.right) / 2, flag.top - 10, 'CARD CLEAR!', '#0671A4')
           if (flag.key === FINAL_PROJECT_SLUG) {
+            playWinChime()
             launchThemeConfetti({ x: (flag.left + flag.right) / 2, y: (flag.top + flag.bottom) / 2 })
             const totalMs = splitMs
             if (runKeyframesRef.current.length < MAX_GHOST_FRAMES) {
@@ -987,6 +990,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
             recordArcadeScore('platformer', totalMs)
             setPhaseSync('won')
           } else {
+            playStreak(reachedFlags.current.size)
             advanceRef.current()
           }
         }

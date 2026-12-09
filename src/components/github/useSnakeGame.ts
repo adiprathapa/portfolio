@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPTY_CELL, ROWS } from './contributions'
+import { playStreak, playWinChime } from '../../lib/arcadeAudio'
 import { recordArcadeScore } from '../../lib/arcadeScores'
 import { getLoadedSimWasm, loadSimWasm } from '../../lib/simWasm'
 
@@ -318,6 +319,7 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
     }
     lastEatAt.current = now
     setStreak(streakRef.current)
+    if (!aiModeRef.current) playStreak(streakRef.current)
 
     if (hitBonus) {
       scoreRef.current += 3
@@ -333,6 +335,7 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
     setScore(scoreRef.current)
 
     if (foodLeft.current <= 0) {
+      if (!aiModeRef.current) playWinChime()
       setTick((t) => t + 1)
       end()
       return

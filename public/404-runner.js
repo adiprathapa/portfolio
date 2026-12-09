@@ -2,6 +2,101 @@
   var STORAGE_KEY = 'adi-portfolio-arcade-v1';
   var TOKEN_KEY = 'adi-portfolio-arcade-token-v1';
   var DAILY_STORAGE_KEY = 'adi-portfolio-404-daily-v1';
+  var SOUND_KEY = 'adi-portfolio-arcade-sound-v1';
+  var PENTATONIC = [0, 2, 4, 7, 9];
+  var audioCtx = null;
+  var noiseBuf = null;
+
+  function getAudioCtx() {
+    try {
+      if (localStorage.getItem(SOUND_KEY) !== '1') return null;
+      if (!audioCtx) {
+        var Ctor = window.AudioContext || window.webkitAudioContext;
+        if (!Ctor) return null;
+        audioCtx = new Ctor();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
+      return audioCtx;
+    } catch (e) { return null; }
+  }
+
+  function playWhoosh(speed) {
+    try {
+      var c = getAudioCtx();
+      if (!c) return;
+      if (!noiseBuf || noiseBuf.sampleRate !== c.sampleRate) {
+        noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+        var d = noiseBuf.getChannelData(0);
+        for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      var v = Math.min(1, Math.max(0.05, (Math.abs(speed || 600) - 80) / 1800));
+      var dur = 0.11 + (1 - v) * 0.07;
+      var now = c.currentTime;
+      var src = c.createBufferSource();
+      src.buffer = noiseBuf;
+      var flt = c.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.Q.setValueAtTime(1.6 + v * 1.8, now);
+      flt.frequency.setValueAtTime(260 + v * 460, now);
+      flt.frequency.exponentialRampToValueAtTime(720 + v * 1680, now + dur * 0.35);
+      flt.frequency.exponentialRampToValueAtTime(240 + v * 280, now + dur);
+      var g = c.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.06 + v * 0.12, now + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(flt);
+      flt.connect(g);
+      g.connect(c.destination);
+      src.start(now);
+      src.stop(now + dur + 0.015);
+    } catch (e) {}
+  }
+
+  function playStreak(step) {
+    try {
+      var c = getAudioCtx();
+      if (!c) return;
+      var idx = Math.min(14, Math.max(0, Math.floor(step || 1)));
+      var semi = PENTATONIC[idx % 5] + Math.floor(idx / 5) * 12;
+      var freq = 523.25 * Math.pow(2, semi / 12);
+      var now = c.currentTime;
+      var osc = c.createOscillator();
+      var g = c.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.13, now + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      osc.connect(g);
+      g.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + 0.235);
+    } catch (e) {}
+  }
+
+  function playWinChime() {
+    try {
+      var c = getAudioCtx();
+      if (!c) return;
+      var now = c.currentTime;
+      var notes = [0, 4, 7, 12];
+      for (var i = 0; i < notes.length; i++) {
+        var t0 = now + i * 0.072;
+        var freq = 523.25 * Math.pow(2, notes[i] / 12);
+        var osc = c.createOscillator();
+        var g = c.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(i === 3 ? 0.14 : 0.11, t0 + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + (i === 3 ? 0.36 : 0.2));
+        osc.connect(g);
+        g.connect(c.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.38);
+      }
+    } catch (e) {}
+  }
 
   function getUtcDateKey() {
     var d = new Date();
@@ -360,6 +455,7 @@
       hopSquash = 1;
       lane = clamped;
       lanePulse[lane] = 1;
+      playWhoosh(700);
     }
   }
 
@@ -426,11 +522,15 @@
     if (dailyMode) {
       saveDailyBest(dailyDateKey, score);
       bestEl.textContent = String(Math.max(score, prevDailyBest));
-      modalTitle.textContent = score > prevDailyBest && score > 0 ? 'New Daily Best!' : 'Daily Run Complete';
+      var isDailyBest = score > prevDailyBest && score > 0;
+      if (isDailyBest) playWinChime();
+      modalTitle.textContent = isDailyBest ? 'New Daily Best!' : 'Daily Run Complete';
       modalSub.textContent = 'Daily ' + dailyDateKey + ' · Capoo survived ' + tStr + ' through Level ' + lv + '.';
     } else {
       bestEl.textContent = String(Math.max(score, prevBest));
-      modalTitle.textContent = score > prevBest && score > 0 ? 'New Personal Best!' : 'Run Complete';
+      var isPersonalBest = score > prevBest && score > 0;
+      if (isPersonalBest) playWinChime();
+      modalTitle.textContent = isPersonalBest ? 'New Personal Best!' : 'Run Complete';
       modalSub.textContent = 'Capoo survived ' + tStr + ' through Level ' + lv + '.';
     }
     modalScore.textContent = String(score);
@@ -680,12 +780,14 @@
           score += gained;
           scoreEl.textContent = String(score);
           comboEl.textContent = 'x' + mult;
+          playStreak(combo);
           burst(it.x, iy, it.kind === 'coffee' ? '#38BDF8' : '#0671A4', it.kind === 'coffee' ? 14 : 9);
           addPopup(it.x, iy - 16, '+' + gained, it.kind === 'coffee' ? '#B45309' : '#0671A4');
           items.splice(i, 1);
           continue;
         } else if (it.kind === 'shield') {
           shield = true;
+          playStreak(combo + 2);
           burst(it.x, iy, '#1A9FD4', 16);
           addPopup(it.x, iy - 16, 'SHIELD!', '#0671A4');
           items.splice(i, 1);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { motion, useAnimation, useMotionValue, useReducedMotion, type PanInfo } from 'framer-motion'
 import type { PhotoCard } from '../../data/aboutCards'
+import { playWhoosh } from '../../lib/arcadeAudio'
 import { clamp } from '../../lib/math'
 import { PRIMARY } from '../../lib/theme'
 
@@ -256,6 +257,7 @@ export function ThrowableCard({ card, zIndex, imageLoaded, onGone, onGrab, onThr
   )
 
   const flingOff = useCallback(async () => {
+    playWhoosh(900)
     if (prefersReducedMotion) {
       await controls.start({ opacity: 0, transition: { duration: 0.15, ease: 'easeOut' } })
       onGone(card.id)
@@ -348,6 +350,7 @@ export function ThrowableCard({ card, zIndex, imageLoaded, onGone, onGrab, onThr
       }
 
       onThrowSpeed?.(Math.round(plan.speed))
+      playWhoosh(plan.speed)
 
       if (prefersReducedMotion) {
         await controls.start({ opacity: 0, transition: { duration: 0.15, ease: 'easeOut' } })

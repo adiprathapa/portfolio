@@ -3,7 +3,6 @@
   var TOKEN_KEY = 'adi-portfolio-arcade-token-v1';
   var DAILY_STORAGE_KEY = 'adi-portfolio-404-daily-v1';
   var SOUND_KEY = 'adi-portfolio-arcade-sound-v1';
-  var PENTATONIC = [0, 2, 4, 7, 9];
   var audioCtx = null;
   var noiseBuf = null;
 
@@ -52,181 +51,96 @@
     } catch (e) {}
   }
 
-  function playStreak(step) {
-    try {
-      var c = getAudioCtx();
-      if (!c) return;
-      var idx = Math.min(14, Math.max(0, Math.floor(step || 1)));
-      var semi = PENTATONIC[idx % 5] + Math.floor(idx / 5) * 12;
-      var freq = 523.25 * Math.pow(2, semi / 12);
-      var now = c.currentTime;
-      var osc = c.createOscillator();
-      var g = c.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, now);
-      g.gain.setValueAtTime(0.0001, now);
-      g.gain.linearRampToValueAtTime(0.13, now + 0.006);
-      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
-      osc.connect(g);
-      g.connect(c.destination);
-      osc.start(now);
-      osc.stop(now + 0.235);
-    } catch (e) {}
-  }
-
-  function playWinChime() {
-    try {
-      var c = getAudioCtx();
-      if (!c) return;
-      var now = c.currentTime;
-      var notes = [0, 4, 7, 12];
-      for (var i = 0; i < notes.length; i++) {
-        var t0 = now + i * 0.072;
-        var freq = 523.25 * Math.pow(2, notes[i] / 12);
-        var osc = c.createOscillator();
-        var g = c.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, t0);
-        g.gain.setValueAtTime(0.0001, t0);
-        g.gain.linearRampToValueAtTime(i === 3 ? 0.14 : 0.11, t0 + 0.006);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + (i === 3 ? 0.36 : 0.2));
-        osc.connect(g);
-        g.connect(c.destination);
-        osc.start(t0);
-        osc.stop(t0 + 0.38);
-      }
-    } catch (e) {}
-  }
-
-  // --- Claude Debussy: Clair de Lune (Suite bergamasque, 1905, Public Domain) ---
-  // Synthesized in D-flat major (9/8 time) with warm WebAudio piano + subtle concert hall echo
-  var bgmTimer = null;
-  var bgmMaster = null;
-  var bgmDelay = null;
-  var bgmStep = 0;
-  var bgmNextTime = 0;
-  var bgmPlaying = false;
-  var musicBtn = null;
+  // --- Claude Debussy: Clair de Lune (1905, Public Domain) — Interactive Pickup Piano ---
+  // Each point pickup plays the next dyad/chord of Clair de Lune on a warm WebAudio piano + echo
+  var pianoBus = null;
+  var pianoDelay = null;
+  var clairIdx = 0;
+  var soundBtn = null;
 
   function midiToHz(m) {
     return 440 * Math.pow(2, (m - 69) / 12);
   }
 
-  // Each event: [stepIn9_8Loop, notes[], durInSteps, velocity]
-  // 12 bars of 9/8 = 108 eighth-note steps per phrase loop
-  var CLAIR_LOOP_STEPS = 108;
-  var CLAIR_STEP_SEC = 0.34; // gentle Andante (~58 dotted-quarter BPM)
-  var CLAIR_EVENTS = [
-    // Bar 1 (0..8): iconic opening descending thirds in Db major
-    [0,  [53, 56],         6, 0.055],
-    [2,  [73, 77],         3, 0.085],
-    [5,  [68, 73],         4, 0.075],
-    // Bar 2 (9..17)
-    [9,  [54, 58],         6, 0.055],
-    [11, [72, 75],         2, 0.082],
-    [13, [68, 73],         2, 0.072],
-    [15, [68, 72],         3, 0.075],
-    // Bar 3 (18..26)
-    [18, [53, 56],         6, 0.052],
-    [20, [70, 73],         2, 0.080],
-    [22, [68, 72],         2, 0.070],
-    [24, [66, 70],         3, 0.074],
-    // Bar 4 (27..35)
-    [27, [51, 54],         6, 0.052],
-    [29, [68, 72],         2, 0.078],
-    [31, [66, 70],         2, 0.068],
-    [33, [65, 68],         3, 0.072],
-    // Bar 5 (36..44)
-    [36, [49, 53],         6, 0.052],
-    [38, [66, 70],         2, 0.076],
-    [40, [65, 68],         2, 0.068],
-    [42, [63, 66],         2, 0.068],
-    [44, [61, 65],         2, 0.065],
-    // Bar 6 (45..53)
-    [45, [48, 56],         6, 0.052],
-    [47, [63, 66],         2, 0.074],
-    [49, [61, 65],         2, 0.068],
-    [51, [60, 63],         2, 0.065],
-    [53, [61, 65],         2, 0.068],
-    // Bar 7 (54..62)
-    [54, [46, 54],         6, 0.052],
-    [56, [60, 63],         2, 0.070],
-    [58, [58, 61],         2, 0.064],
-    [60, [60, 63],         2, 0.066],
-    [62, [61, 65],         2, 0.068],
-    // Bar 8 (63..71): warm Db resolution & breath
-    [63, [49, 56, 61],     8, 0.060],
-    [66, [65, 68],         5, 0.070],
-    // Bar 9 (72..80): soaring high register answer
-    [72, [49, 56],         7, 0.058],
-    [74, [77, 80],         3, 0.090],
-    [77, [73, 77],         2, 0.078],
-    [79, [72, 75],         2, 0.076],
-    // Bar 10 (81..89)
-    [81, [54, 61],         7, 0.056],
-    [83, [73, 78],         3, 0.086],
-    [86, [72, 75],         2, 0.074],
-    [88, [70, 73],         2, 0.074],
-    // Bar 11 (90..98)
-    [90, [53, 60],         7, 0.054],
-    [92, [72, 77],         3, 0.084],
-    [95, [70, 73],         2, 0.072],
-    [97, [68, 72],         2, 0.072],
-    // Bar 12 (99..107): gentle dominant-to-tonic turnaround
-    [99, [44, 56, 63],     7, 0.056],
-    [101,[68, 75],         3, 0.078],
-    [104,[66, 72],         3, 0.070]
+  // Ordered melodic chords [rightHandNotes[], optionalBassNote] in D-flat major
+  var CLAIR_NOTES = [
+    [[73, 77], 53], // F5+Db5 (iconic opening)
+    [[68, 73], 0],  // Db5+Ab4
+    [[72, 75], 54], // Eb5+C5
+    [[68, 73], 0],  // Db5+Ab4
+    [[68, 72], 0],  // C5+Ab4
+    [[70, 73], 53], // Db5+Bb4
+    [[68, 72], 0],  // C5+Ab4
+    [[66, 70], 0],  // Bb4+Gb4
+    [[68, 72], 51], // C5+Ab4
+    [[66, 70], 0],  // Bb4+Gb4
+    [[65, 68], 0],  // Ab4+F4
+    [[66, 70], 49], // Bb4+Gb4
+    [[65, 68], 0],  // Ab4+F4
+    [[63, 66], 0],  // Gb4+Eb4
+    [[61, 65], 0],  // F4+Db4
+    [[63, 66], 48], // Gb4+Eb4
+    [[61, 65], 0],  // F4+Db4
+    [[60, 63], 0],  // Eb4+C4
+    [[61, 65], 0],  // F4+Db4
+    [[60, 63], 46], // Eb4+C4
+    [[58, 61], 0],  // Db4+Bb3
+    [[60, 63], 0],  // Eb4+C4
+    [[61, 65], 0],  // F4+Db4
+    [[65, 68], 49], // Ab4+F4 (warm Db resolution)
+    [[77, 80], 49], // Ab5+F5 (soaring high answer)
+    [[73, 77], 0],  // F5+Db5
+    [[72, 75], 0],  // Eb5+C5
+    [[73, 78], 54], // Gb5+Db5
+    [[72, 75], 0],  // Eb5+C5
+    [[70, 73], 0],  // Db5+Bb4
+    [[72, 77], 53], // F5+C5
+    [[70, 73], 0],  // Db5+Bb4
+    [[68, 72], 0],  // C5+Ab4
+    [[68, 75], 56], // Eb5+Ab4
+    [[66, 72], 0],  // C5+Gb4
+    [[65, 68], 49]  // Ab4+F4 -> loops cleanly to opening
   ];
 
-  // Index events by step for O(1) lookup inside pumpBgm
-  var CLAIR_BY_STEP = {};
-  for (var ce = 0; ce < CLAIR_EVENTS.length; ce++) {
-    var ev = CLAIR_EVENTS[ce];
-    if (!CLAIR_BY_STEP[ev[0]]) CLAIR_BY_STEP[ev[0]] = [];
-    CLAIR_BY_STEP[ev[0]].push(ev);
-  }
-
-  function ensureBgmBus(c) {
-    if (bgmMaster && bgmMaster.context === c) return bgmMaster;
-    bgmMaster = c.createGain();
-    bgmMaster.gain.setValueAtTime(0.0001, c.currentTime);
+  function ensurePianoBus(c) {
+    if (pianoBus && pianoBus.context === c) return pianoBus;
+    pianoBus = c.createGain();
+    pianoBus.gain.setValueAtTime(0.95, c.currentTime);
     var dry = c.createGain();
-    dry.gain.value = 0.82;
-    bgmMaster.connect(dry);
+    dry.gain.value = 0.84;
+    pianoBus.connect(dry);
     dry.connect(c.destination);
 
-    // Warm concert-hall echo
-    bgmDelay = c.createDelay(1.0);
-    bgmDelay.delayTime.value = 0.31;
+    pianoDelay = c.createDelay(1.0);
+    pianoDelay.delayTime.value = 0.28;
     var fb = c.createGain();
-    fb.gain.value = 0.28;
+    fb.gain.value = 0.24;
     var damp = c.createBiquadFilter();
     damp.type = 'lowpass';
-    damp.frequency.value = 1550;
+    damp.frequency.value = 1650;
     var wet = c.createGain();
-    wet.gain.value = 0.34;
-    bgmMaster.connect(bgmDelay);
-    bgmDelay.connect(damp);
+    wet.gain.value = 0.30;
+    pianoBus.connect(pianoDelay);
+    pianoDelay.connect(damp);
     damp.connect(fb);
-    fb.connect(bgmDelay);
+    fb.connect(pianoDelay);
     damp.connect(wet);
     wet.connect(c.destination);
-    return bgmMaster;
+    return pianoBus;
   }
 
   function schedulePianoNote(c, bus, midi, t0, dur, amp) {
     var freq = midiToHz(midi);
     var lpf = c.createBiquadFilter();
     lpf.type = 'lowpass';
-    var bright = Math.min(3400, 1400 + (midi - 48) * 45);
+    var bright = Math.min(3600, 1500 + (midi - 48) * 45);
     lpf.frequency.setValueAtTime(bright, t0);
-    lpf.frequency.exponentialRampToValueAtTime(520, t0 + dur);
+    lpf.frequency.exponentialRampToValueAtTime(540, t0 + dur);
     var g = c.createGain();
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(amp, t0 + 0.014);
+    g.gain.linearRampToValueAtTime(amp, t0 + 0.01);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
-    // Fundamental + soft 2nd & 3rd piano overtones
     var o1 = c.createOscillator();
     o1.type = 'sine';
     o1.frequency.setValueAtTime(freq, t0);
@@ -235,13 +149,13 @@
     o2.frequency.setValueAtTime(freq * 2, t0);
     var g2 = c.createGain();
     g2.gain.setValueAtTime(0.22, t0);
-    g2.gain.exponentialRampToValueAtTime(0.01, t0 + dur * 0.5);
+    g2.gain.exponentialRampToValueAtTime(0.01, t0 + dur * 0.45);
     var o3 = c.createOscillator();
     o3.type = 'sine';
     o3.frequency.setValueAtTime(freq * 3, t0);
     var g3 = c.createGain();
     g3.gain.setValueAtTime(0.06, t0);
-    g3.gain.exponentialRampToValueAtTime(0.002, t0 + dur * 0.3);
+    g3.gain.exponentialRampToValueAtTime(0.002, t0 + dur * 0.28);
 
     o1.connect(lpf);
     o2.connect(g2);
@@ -258,87 +172,66 @@
     o3.stop(t0 + dur + 0.05);
   }
 
-  function pumpBgm() {
-    if (!bgmPlaying) return;
+  function playStreak(step, rich) {
     try {
-      var c = getAudioCtx();
-      if (!c) { stopBgm(); return; }
-      var bus = ensureBgmBus(c);
-      var horizon = c.currentTime + 0.4;
-      while (bgmNextTime < horizon) {
-        var list = CLAIR_BY_STEP[bgmStep];
-        if (list) {
-          for (var i = 0; i < list.length; i++) {
-            var ev = list[i];
-            var notes = ev[1];
-            var dur = ev[2] * CLAIR_STEP_SEC * 1.35;
-            var amp = ev[3];
-            for (var n = 0; n < notes.length; n++) {
-              // Subtle arpeggiated roll on multi-note chords for expressive piano feel
-              schedulePianoNote(c, bus, notes[n], bgmNextTime + n * 0.018, dur, amp);
-            }
-          }
-        }
-        // Gentle expressive rubato breathing across each 9/8 bar
-        var barPos = bgmStep % 9;
-        var rubato = 1 + Math.sin((barPos / 9) * Math.PI) * 0.06;
-        bgmStep = (bgmStep + 1) % CLAIR_LOOP_STEPS;
-        bgmNextTime += CLAIR_STEP_SEC * rubato;
-      }
-    } catch (e) {}
-  }
-
-  function startBgm() {
-    try {
-      if (localStorage.getItem(SOUND_KEY) !== '1') return;
       var c = getAudioCtx();
       if (!c) return;
-      var bus = ensureBgmBus(c);
+      var bus = ensurePianoBus(c);
+      var entry = CLAIR_NOTES[clairIdx];
+      clairIdx = (clairIdx + 1) % CLAIR_NOTES.length;
       var now = c.currentTime;
-      bus.gain.cancelScheduledValues(now);
-      bus.gain.setValueAtTime(Math.max(0.0001, bus.gain.value), now);
-      bus.gain.linearRampToValueAtTime(0.85, now + 0.45);
-      if (!bgmPlaying) {
-        bgmPlaying = true;
-        bgmNextTime = now + 0.06;
-        pumpBgm();
-        bgmTimer = setInterval(pumpBgm, 120);
+      var rh = entry[0];
+      var bass = entry[1];
+      var amp = rich ? 0.125 : 0.105;
+      var dur = rich ? 1.35 : 0.95;
+      if (bass) {
+        schedulePianoNote(c, bus, bass, now, dur * 1.15, 0.075);
       }
-      syncMusicButton();
+      for (var i = 0; i < rh.length; i++) {
+        schedulePianoNote(c, bus, rh[i], now + i * 0.016, dur, amp);
+      }
     } catch (e) {}
   }
 
-  function stopBgm() {
-    bgmPlaying = false;
-    if (bgmTimer) {
-      clearInterval(bgmTimer);
-      bgmTimer = null;
-    }
+  function playWinChime() {
     try {
-      if (bgmMaster && audioCtx) {
-        var now = audioCtx.currentTime;
-        bgmMaster.gain.cancelScheduledValues(now);
-        bgmMaster.gain.setValueAtTime(Math.max(0.0001, bgmMaster.gain.value), now);
-        bgmMaster.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+      var c = getAudioCtx();
+      if (!c) return;
+      var bus = ensurePianoBus(c);
+      var now = c.currentTime;
+      var chord = [49, 56, 61, 65, 68, 73, 77];
+      for (var i = 0; i < chord.length; i++) {
+        schedulePianoNote(c, bus, chord[i], now + i * 0.06, 1.5, 0.095);
       }
     } catch (e) {}
-    syncMusicButton();
   }
 
-  function syncMusicButton() {
-    if (!musicBtn) return;
-    var on = false;
-    try { on = localStorage.getItem(SOUND_KEY) === '1' && bgmPlaying; } catch (e) {}
-    musicBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    musicBtn.textContent = on ? 'Music: On' : 'Music: Off';
+  function isSoundOn() {
+    try { return localStorage.getItem(SOUND_KEY) === '1'; } catch (e) { return false; }
+  }
+
+  function syncSoundButton() {
+    if (!soundBtn) return;
+    var on = isSoundOn();
+    soundBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    soundBtn.textContent = on ? 'Sound: On' : 'Sound: Off';
     if (on) {
-      musicBtn.style.background = '#0671A4';
-      musicBtn.style.color = '#ffffff';
-      musicBtn.style.borderColor = '#0671A4';
+      soundBtn.style.background = '#0671A4';
+      soundBtn.style.color = '#ffffff';
+      soundBtn.style.borderColor = '#0671A4';
     } else {
-      musicBtn.style.background = 'rgba(255, 255, 255, 0.85)';
-      musicBtn.style.color = '#0671A4';
-      musicBtn.style.borderColor = 'rgba(6, 113, 164, 0.22)';
+      soundBtn.style.background = 'rgba(255, 255, 255, 0.85)';
+      soundBtn.style.color = '#0671A4';
+      soundBtn.style.borderColor = 'rgba(6, 113, 164, 0.22)';
+    }
+  }
+
+  function toggleSound() {
+    var next = !isSoundOn();
+    try { localStorage.setItem(SOUND_KEY, next ? '1' : '0'); } catch (e) {}
+    syncSoundButton();
+    if (next) {
+      playStreak(1, false);
     }
   }
 
@@ -441,26 +334,18 @@
     dailyBtn.className = 'runner-exit';
     dailyBtn.title = 'Toggle Daily Run (deterministic UTC-date obstacle stream)';
 
-    musicBtn = document.createElement('button');
-    musicBtn.type = 'button';
-    musicBtn.id = 'runner-music-toggle';
-    musicBtn.className = 'runner-exit';
-    musicBtn.title = 'Toggle Clair de Lune WebAudio soundtrack (M)';
+    soundBtn = document.createElement('button');
+    soundBtn.type = 'button';
+    soundBtn.id = 'runner-sound-toggle';
+    soundBtn.className = 'runner-exit';
+    soundBtn.title = 'Toggle Clair de Lune pickup piano & foley (M)';
 
     exitBtn.parentNode.insertBefore(group, exitBtn);
-    group.appendChild(musicBtn);
+    group.appendChild(soundBtn);
     group.appendChild(dailyBtn);
     group.appendChild(exitBtn);
 
-    musicBtn.addEventListener('click', function () {
-      if (bgmPlaying) {
-        try { localStorage.setItem(SOUND_KEY, '0'); } catch (e) {}
-        stopBgm();
-      } else {
-        try { localStorage.setItem(SOUND_KEY, '1'); } catch (e) {}
-        startBgm();
-      }
-    });
+    soundBtn.addEventListener('click', toggleSound);
 
     dailyBtn.addEventListener('click', function () {
       dailyMode = !dailyMode;
@@ -469,7 +354,7 @@
     });
   })();
 
-  syncMusicButton();
+  syncSoundButton();
 
   function syncDailyButton() {
     if (!dailyBtn) return;
@@ -801,6 +686,7 @@
     playerVy = 0;
     score = 0;
     combo = 0;
+    clairIdx = 0;
     shield = false;
     invulnUntil = 0;
     shakeMag = 0;
@@ -1116,14 +1002,14 @@
           score += gained;
           scoreEl.textContent = String(score);
           comboEl.textContent = 'x' + mult;
-          playStreak(combo);
+          playStreak(combo, it.kind === 'coffee');
           burst(it.x, iy, it.kind === 'coffee' ? '#38BDF8' : '#0671A4', it.kind === 'coffee' ? 14 : 9);
           addPopup(it.x, iy - 16, '+' + gained, it.kind === 'coffee' ? '#B45309' : '#0671A4');
           items.splice(i, 1);
           continue;
         } else if (it.kind === 'shield') {
           shield = true;
-          playStreak(combo + 2);
+          playStreak(combo + 2, true);
           burst(it.x, iy, '#1A9FD4', 16);
           addPopup(it.x, iy - 16, 'SHIELD!', '#0671A4');
           items.splice(i, 1);
@@ -1359,13 +1245,12 @@
     document.body.style.overflow = 'hidden';
     resize();
     startRun();
-    startBgm();
+    syncSoundButton();
   }
 
   function closeRunner() {
     running = false;
     if (rafId) cancelAnimationFrame(rafId);
-    stopBgm();
     overlay.classList.remove('open');
     modal.classList.remove('open');
     document.body.style.overflow = '';
@@ -1392,13 +1277,7 @@
     }
     if (e.key === 'm' || e.key === 'M') {
       e.preventDefault();
-      if (bgmPlaying) {
-        try { localStorage.setItem(SOUND_KEY, '0'); } catch (err) {}
-        stopBgm();
-      } else {
-        try { localStorage.setItem(SOUND_KEY, '1'); } catch (err) {}
-        startBgm();
-      }
+      toggleSound();
       return;
     }
     if (!running && (e.key === ' ' || e.key === 'Enter')) {
@@ -1443,11 +1322,9 @@
     if (document.hidden && running) {
       if (rafId) cancelAnimationFrame(rafId);
       rafId = 0;
-      if (bgmPlaying) stopBgm();
     } else if (!document.hidden && running && !rafId) {
       lastT = performance.now();
       rafId = requestAnimationFrame(loop);
-      startBgm();
     }
   });
 

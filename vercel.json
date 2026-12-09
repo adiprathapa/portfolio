@@ -44,8 +44,46 @@
       ]
     },
     {
+      "source": "/projects/(.*)\\.md",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/markdown; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, stale-while-revalidate=86400"
+        }
+      ]
+    },
+    {
+      "source": "/llms(-full)?\\.txt",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, stale-while-revalidate=86400"
+        }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
+        {
+          "key": "Strict-Transport-Security",
+          "value": "max-age=63072000; includeSubDomains; preload"
+        },
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self' https://formsubmit.co; script-src 'self' 'wasm-unsafe-eval' 'unsafe-hashes' 'sha256-Om/ZNOg25Q8CqWNaMK26/EvNu4rpxlzo2D20TUdkZzo=' 'sha256-MtW86cATNfKZ6n+rea0kBA6HRxJy7x4aDFTnlIdJRa4=' 'sha256-w42Eog6TpuCQYvRXzSy1wmMEmqBHVCWClzQEE46LDF0=' 'sha256-g4E0yzRJxkZ1BCGssIDTpUgwhPfrxonHbRzEpm90xug=' 'sha256-rCUD4tJiJWAraXBeM8vfKHhQL39ZfFdRugkfXOdRtcI=' 'sha256-6bI7LhNbE0dBYKfNmK0lAC98AHcUR+5mw/KQlhwOkLc=' https://us-assets.i.posthog.com https://app.cal.com https://cal.com https://va.vercel-scripts.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://us.i.posthog.com https://us-assets.i.posthog.com; media-src 'self' blob:; connect-src 'self' https://us.i.posthog.com https://us-assets.i.posthog.com https://formsubmit.co https://app.cal.com https://cal.com https://vitals.vercel-insights.com; frame-src https://cal.com https://app.cal.com; worker-src 'self' blob:; upgrade-insecure-requests"
+        },
         {
           "key": "X-Content-Type-Options",
           "value": "nosniff"

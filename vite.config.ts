@@ -5,6 +5,7 @@ import { projectPages } from './scripts/vite-project-pages.ts'
 import { animePage } from './scripts/vite-anime-page.ts'
 import { supportPage } from './scripts/vite-support-page.ts'
 import { arcadePage } from './scripts/vite-arcade-page.ts'
+import { buildMetaPlugin } from './scripts/vite-build-meta.ts'
 
 export default defineConfig({
   build: {
@@ -21,6 +22,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    buildMetaPlugin(),
     projectPages(),
     animePage(),
     supportPage(),

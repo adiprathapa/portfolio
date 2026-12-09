@@ -364,6 +364,7 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
     let curlFBO: FBO
     let pressure: DoubleFBO
 
+    resizeCanvas()
     initFramebuffers()
 
     // --- Animation loop (demand-driven: 0% idle CPU/GPU) ---
@@ -373,7 +374,7 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
     let lastScrollTime = 0
     let hasRenderedSinceIdle = false
     let cachedRect = canvas.getBoundingClientRect()
-    let needsResize = false
+    let needsResize = true
 
     function scheduleFrame() {
       if (!animFrameId && !document.hidden) {
@@ -391,7 +392,7 @@ export function FluidCursor({ active = true }: { active?: boolean }) {
       }
       const now = performance.now()
       const isScrolling = now - lastScrollTime < 120
-      const shouldSimulate = !isScrolling && (pointer.moved || now - lastInteractionTime < 450)
+      const shouldSimulate = !isScrolling && (pointer.moved || now - lastInteractionTime < 2500)
 
       if (shouldSimulate) {
         const dt = calcDeltaTime()

@@ -10,6 +10,8 @@ export interface SimWasm {
   platformRects: Float32Array
   snakeGrid: Int8Array
   snakeOcc: Uint8Array
+  snakeBody: Uint16Array
+  snakePath: Uint16Array
   liquidReset: () => void
   liquidImpulse: (centerCol: number, strength: number, radius: number) => void
   liquidScrollKick: (dy: number) => void
@@ -55,6 +57,8 @@ export interface SimWasm {
   ) => number
   snakeStepHead: (cols: number, rows: number, c: number, r: number, dir: number) => number
   snakePickBonus: (cols: number, rows: number, rng: number) => number
+  snakeAiStep: (cols: number, rows: number, bodyLen: number, curDir: number, bonusIdx: number) => number
+  snakeAiPathLen: () => number
   stickerAccuracy: (dx: number, dy: number, maxDist: number) => number
   tossSpeed: (vx: number, vy: number) => number
   marqueeStep: (offset: number, delta: number, halfWidth: number) => number
@@ -116,8 +120,12 @@ interface RawExports {
   ) => number
   snake_grid_ptr: () => number
   snake_occ_ptr: () => number
+  snake_body_ptr: () => number
+  snake_path_ptr: () => number
   snake_step_head: (cols: number, rows: number, c: number, r: number, dir: number) => number
   snake_pick_bonus: (cols: number, rows: number, rng: number) => number
+  snake_ai_step: (cols: number, rows: number, bodyLen: number, curDir: number, bonusIdx: number) => number
+  snake_ai_path_len: () => number
   sticker_accuracy: (dx: number, dy: number, maxDist: number) => number
   toss_speed: (vx: number, vy: number) => number
   marquee_step: (offset: number, delta: number, halfWidth: number) => number
@@ -166,6 +174,8 @@ export function loadSimWasm(): Promise<SimWasm | null> {
         platformRects: new Float32Array(buf, ex.platform_rects_ptr(), MAX_PLATFORMS * 3),
         snakeGrid: new Int8Array(buf, ex.snake_grid_ptr(), MAX_SNAKE_CELLS),
         snakeOcc: new Uint8Array(buf, ex.snake_occ_ptr(), MAX_SNAKE_CELLS),
+        snakeBody: new Uint16Array(buf, ex.snake_body_ptr(), MAX_SNAKE_CELLS),
+        snakePath: new Uint16Array(buf, ex.snake_path_ptr(), MAX_SNAKE_CELLS),
         liquidReset: ex.liquid_reset,
         liquidImpulse: ex.liquid_impulse,
         liquidScrollKick: ex.liquid_scroll_kick,
@@ -179,6 +189,8 @@ export function loadSimWasm(): Promise<SimWasm | null> {
         platformerFindLanding: ex.platformer_find_landing,
         snakeStepHead: ex.snake_step_head,
         snakePickBonus: ex.snake_pick_bonus,
+        snakeAiStep: ex.snake_ai_step,
+        snakeAiPathLen: ex.snake_ai_path_len,
         stickerAccuracy: ex.sticker_accuracy,
         tossSpeed: ex.toss_speed,
         marqueeStep: ex.marquee_step,

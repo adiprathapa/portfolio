@@ -1246,3 +1246,463 @@ pub extern "C" fn snake_pick_bonus(cols: i32, rows: i32, mut rng: u32) -> i32 {
     }
     picked
 }
+
+// ---------------------------------------------------------------------------
+// 9. Autonomous Contribution Snake Solver (zero-alloc toroidal BFS +
+//    virtual-snake tail-reachability + longest-path tail-chase / flood-fill)
+// ---------------------------------------------------------------------------
+static mut SNAKE_BODY: [u16; MAX_SNAKE_CELLS] = [0; MAX_SNAKE_CELLS];
+static mut SNAKE_PATH: [u16; MAX_SNAKE_CELLS] = [0; MAX_SNAKE_CELLS];
+static mut SNAKE_PATH_LEN: usize = 0;
+
+static mut AI_BLOCKED: [u8; MAX_SNAKE_CELLS] = [0; MAX_SNAKE_CELLS];
+static mut AI_DIST: [i16; MAX_SNAKE_CELLS] = [-1; MAX_SNAKE_CELLS];
+static mut AI_PARENT: [u16; MAX_SNAKE_CELLS] = [0xFFFF; MAX_SNAKE_CELLS];
+static mut AI_FIRST_DIR: [i8; MAX_SNAKE_CELLS] = [-1; MAX_SNAKE_CELLS];
+static mut AI_QUEUE: [u16; MAX_SNAKE_CELLS] = [0; MAX_SNAKE_CELLS];
+static mut AI_CAND_PATH: [u16; MAX_SNAKE_CELLS] = [0; MAX_SNAKE_CELLS];
+static mut AI_VIRT_BODY: [u16; MAX_SNAKE_CELLS] = [0; MAX_SNAKE_CELLS];
+static mut AI_V_BLOCKED: [u8; MAX_SNAKE_CELLS] = [0; MAX_SNAKE_CELLS];
+static mut AI_V_DIST: [i16; MAX_SNAKE_CELLS] = [-1; MAX_SNAKE_CELLS];
+static mut AI_V_PARENT: [u16; MAX_SNAKE_CELLS] = [0xFFFF; MAX_SNAKE_CELLS];
+static mut AI_V_QUEUE: [u16; MAX_SNAKE_CELLS] = [0; MAX_SNAKE_CELLS];
+static mut AI_TARGETS: [u16; 12] = [0; 12];
+
+#[no_mangle]
+pub extern "C" fn snake_body_ptr() -> *mut u16 {
+    core::ptr::addr_of_mut!(SNAKE_BODY) as *mut u16
+}
+
+#[no_mangle]
+pub extern "C" fn snake_path_ptr() -> *const u16 {
+    core::ptr::addr_of!(SNAKE_PATH) as *const u16
+}
+
+#[no_mangle]
+pub extern "C" fn snake_ai_path_len() -> usize {
+    unsafe { SNAKE_PATH_LEN }
+}
+
+/// Toroidal step from flat index `idx = c * rows + r` skipping EMPTY_CELL (-1).
+#[inline(always)]
+unsafe fn snake_step_cell(cols: i32, rows: i32, idx: usize, dir: i32) -> i32 {
+    let mut c = (idx as i32) / rows;
+    let mut r = (idx as i32) % rows;
+    let max_steps = cols * rows;
+    let mut skipped = 0;
+    loop {
+        match dir {
+            0 => r -= 1,
+            1 => r += 1,
+            2 => c -= 1,
+            _ => c += 1,
+        }
+        if r < 0 {
+            r = rows - 1;
+        } else if r >= rows {
+            r = 0;
+        }
+        if c < 0 {
+            c = cols - 1;
+        } else if c >= cols {
+            c = 0;
+        }
+        let nidx = (c * rows + r) as usize;
+        if nidx >= MAX_SNAKE_CELLS {
+            return -1;
+        }
+        if SNAKE_GRID[nidx] != -1 {
+            return nidx as i32;
+        }
+        skipped += 1;
+        if skipped >= max_steps {
+            return -1;
+        }
+    }
+}
+
+/// BFS from `AI_VIRT_BODY[0]` to `AI_VIRT_BODY[v_len - 1]` treating `AI_VIRT_BODY[0..v_len - 1]`
+/// as blocked (and `v_tail` also blocked if it still holds uneaten food).
+/// Returns `(tail_dist, flood_area, farthest_cell)`.
+unsafe fn ai_virtual_bfs(
+    cols: i32,
+    rows: i32,
+    total: usize,
+    v_len: usize,
+    forbid_dir: i32,
+    bonus_idx: i32,
+) -> (i32, i32, usize) {
+    let mut i = 0;
+    while i < total {
+        AI_V_BLOCKED[i] = 0;
+        AI_V_DIST[i] = -1;
+        AI_V_PARENT[i] = 0xFFFF;
+        i += 1;
+    }
+
+    let v_head = AI_VIRT_BODY[0] as usize;
+    let v_tail = AI_VIRT_BODY[v_len - 1] as usize;
+    if v_head >= total || v_tail >= total {
+        return (-1, 0, v_head);
+    }
+
+    let tail_is_food = SNAKE_GRID[v_tail] > 0 || (v_tail as i32) == bonus_idx;
+    let block_end = if v_len > 1 && !tail_is_food { v_len - 1 } else { v_len };
+    let mut b = 0;
+    while b < block_end {
+        let cell = AI_VIRT_BODY[b] as usize;
+        if cell < total {
+            AI_V_BLOCKED[cell] = 1;
+        }
+        b += 1;
+    }
+
+    AI_V_DIST[v_head] = 0;
+    AI_V_QUEUE[0] = v_head as u16;
+    let mut qh = 0usize;
+    let mut qt = 1usize;
+    let mut farthest = v_head;
+
+    while qh < qt {
+        let u = AI_V_QUEUE[qh] as usize;
+        qh += 1;
+        farthest = u;
+        let du = AI_V_DIST[u];
+
+        let mut dir = 0i32;
+        while dir < 4 {
+            if !(u == v_head && dir == forbid_dir) {
+                let next_i32 = snake_step_cell(cols, rows, u, dir);
+                if next_i32 >= 0 {
+                    let v = next_i32 as usize;
+                    if v < total && AI_V_BLOCKED[v] == 0 && AI_V_DIST[v] == -1 {
+                        AI_V_DIST[v] = du + 1;
+                        AI_V_PARENT[v] = u as u16;
+                        AI_V_QUEUE[qt] = v as u16;
+                        qt += 1;
+                    }
+                }
+            }
+            dir += 1;
+        }
+    }
+
+    (AI_V_DIST[v_tail] as i32, (qt - 1) as i32, farthest)
+}
+
+unsafe fn ai_find_forbid_dir(cols: i32, rows: i32, v_len: usize) -> i32 {
+    if v_len < 2 {
+        return -1;
+    }
+    let head = AI_VIRT_BODY[0] as i32;
+    let neck = AI_VIRT_BODY[1] as usize;
+    let mut dir = 0i32;
+    while dir < 4 {
+        if snake_step_cell(cols, rows, neck, dir) == head {
+            return dir ^ 1;
+        }
+        dir += 1;
+    }
+    -1
+}
+
+/// Reconstructs path from `start` (exclusive) to `goal` (inclusive) using `parent` array
+/// into `dst`, returning the number of cells written.
+unsafe fn ai_reconstruct_path(
+    start: usize,
+    goal: usize,
+    parent: &[u16; MAX_SNAKE_CELLS],
+    dst: &mut [u16; MAX_SNAKE_CELLS],
+    dst_offset: usize,
+) -> usize {
+    let mut len = 0usize;
+    let mut cur = goal;
+    while cur != start && cur < MAX_SNAKE_CELLS && dst_offset + len < MAX_SNAKE_CELLS {
+        dst[dst_offset + len] = cur as u16;
+        len += 1;
+        let p = parent[cur] as usize;
+        if p == 0xFFFF || p == cur {
+            return 0;
+        }
+        cur = p;
+    }
+    if cur != start {
+        return 0;
+    }
+    // Reverse dst[dst_offset .. dst_offset + len]
+    let mut lo = 0usize;
+    let mut hi = len;
+    while lo + 1 < hi {
+        hi -= 1;
+        let tmp = dst[dst_offset + lo];
+        dst[dst_offset + lo] = dst[dst_offset + hi];
+        dst[dst_offset + hi] = tmp;
+        lo += 1;
+    }
+    len
+}
+
+/// Autonomous Snake AI tick solver.
+/// Expects `SNAKE_GRID[0..cols*rows]` and `SNAKE_BODY[0..body_len]` to be populated.
+/// `cur_dir`: 0=UP, 1=DOWN, 2=LEFT, 3=RIGHT. `bonus_idx`: flat cell index or -1.
+/// Writes planned lookahead cells to `SNAKE_PATH[0..SNAKE_PATH_LEN]` and returns chosen dir (0..=3) or -1.
+#[no_mangle]
+pub extern "C" fn snake_ai_step(
+    cols: i32,
+    rows: i32,
+    body_len: usize,
+    cur_dir: i32,
+    bonus_idx: i32,
+) -> i32 {
+    unsafe {
+        SNAKE_PATH_LEN = 0;
+        if cols <= 0 || rows <= 0 || body_len == 0 {
+            return -1;
+        }
+        let total = (cols * rows) as usize;
+        if total == 0 || total > MAX_SNAKE_CELLS {
+            return -1;
+        }
+        let blen = if body_len > MAX_SNAKE_CELLS { MAX_SNAKE_CELLS } else { body_len };
+        let head = SNAKE_BODY[0] as usize;
+        let tail = SNAKE_BODY[blen - 1] as usize;
+        if head >= total || tail >= total {
+            return -1;
+        }
+
+        // Count remaining commit food cells so the final winning commit can always be taken.
+        let mut remaining_food = 0usize;
+        let mut idx = 0usize;
+        while idx < total {
+            if SNAKE_GRID[idx] > 0 {
+                remaining_food += 1;
+            }
+            AI_BLOCKED[idx] = 0;
+            AI_DIST[idx] = -1;
+            AI_PARENT[idx] = 0xFFFF;
+            AI_FIRST_DIR[idx] = -1;
+            idx += 1;
+        }
+
+        // 1. Primary toroidal BFS from head (tail cell is passable only if it has no uneaten food).
+        let tail_is_food = SNAKE_GRID[tail] > 0 || (tail as i32) == bonus_idx;
+        let block_end = if blen > 1 && !tail_is_food { blen - 1 } else { blen };
+        let mut b = 0usize;
+        while b < block_end {
+            let cell = SNAKE_BODY[b] as usize;
+            if cell < total {
+                AI_BLOCKED[cell] = 1;
+            }
+            b += 1;
+        }
+
+        let opp_dir = cur_dir ^ 1;
+        AI_DIST[head] = 0;
+        AI_QUEUE[0] = head as u16;
+        let mut qh = 0usize;
+        let mut qt = 1usize;
+
+        while qh < qt {
+            let u = AI_QUEUE[qh] as usize;
+            qh += 1;
+            let du = AI_DIST[u];
+
+            let mut dir = 0i32;
+            while dir < 4 {
+                if !(u == head && dir == opp_dir) {
+                    let next_i32 = snake_step_cell(cols, rows, u, dir);
+                    if next_i32 >= 0 {
+                        let v = next_i32 as usize;
+                        if v < total && AI_BLOCKED[v] == 0 && AI_DIST[v] == -1 {
+                            AI_DIST[v] = du + 1;
+                            AI_PARENT[v] = u as u16;
+                            AI_FIRST_DIR[v] = if u == head { dir as i8 } else { AI_FIRST_DIR[u] };
+                            AI_QUEUE[qt] = v as u16;
+                            qt += 1;
+                        }
+                    }
+                }
+                dir += 1;
+            }
+        }
+
+        // Collect candidate targets: active golden bonus first (if reachable), then closest commits.
+        let mut n_targets = 0usize;
+        if bonus_idx >= 0 {
+            let bi = bonus_idx as usize;
+            if bi < total && AI_DIST[bi] > 0 {
+                AI_TARGETS[n_targets] = bi as u16;
+                n_targets += 1;
+            }
+        }
+        let mut qi = 1usize;
+        while qi < qt && n_targets < 8 {
+            let cell = AI_QUEUE[qi] as usize;
+            if SNAKE_GRID[cell] > 0 && (cell as i32) != bonus_idx {
+                AI_TARGETS[n_targets] = cell as u16;
+                n_targets += 1;
+            }
+            qi += 1;
+        }
+
+        // 2. Simulate virtual snake along each candidate path & verify virtual head -> virtual tail reachability.
+        let mut ti = 0usize;
+        while ti < n_targets {
+            let goal = AI_TARGETS[ti] as usize;
+            let plen = ai_reconstruct_path(head, goal, &*core::ptr::addr_of!(AI_PARENT), &mut *core::ptr::addr_of_mut!(AI_CAND_PATH), 0);
+            if plen > 0 {
+                let mut growth = 0usize;
+                let mut tail_collision = false;
+                let mut s = 0usize;
+                while s < plen {
+                    let p = AI_CAND_PATH[s] as usize;
+                    if p == tail && growth > 0 {
+                        tail_collision = true;
+                        break;
+                    }
+                    if SNAKE_GRID[p] > 0 || (p as i32) == bonus_idx {
+                        growth += 1;
+                    }
+                    s += 1;
+                }
+
+                if !tail_collision {
+                    let is_final_win = remaining_food <= 1 && SNAKE_GRID[goal] > 0;
+                    let new_len = if blen + growth > MAX_SNAKE_CELLS {
+                        MAX_SNAKE_CELLS
+                    } else {
+                        blen + growth
+                    };
+
+                    let mut dst = 0usize;
+                    let mut ps = plen;
+                    while ps > 0 && dst < new_len {
+                        ps -= 1;
+                        AI_VIRT_BODY[dst] = AI_CAND_PATH[ps];
+                        dst += 1;
+                    }
+                    let mut bi = 0usize;
+                    while dst < new_len && bi < blen {
+                        AI_VIRT_BODY[dst] = SNAKE_BODY[bi];
+                        dst += 1;
+                        bi += 1;
+                    }
+
+                    let forbid = ai_find_forbid_dir(cols, rows, new_len);
+                    let (tail_dist, _, _) = ai_virtual_bfs(cols, rows, total, new_len, forbid, bonus_idx);
+
+                    if tail_dist > 0 || is_final_win {
+                        let mut k = 0usize;
+                        while k < plen {
+                            SNAKE_PATH[k] = AI_CAND_PATH[k];
+                            k += 1;
+                        }
+                        SNAKE_PATH_LEN = plen;
+                        return AI_FIRST_DIR[goal] as i32;
+                    }
+                }
+            }
+            ti += 1;
+        }
+
+        // 3. Fallback: longest-path tail-chasing, or largest flood-fill open area.
+        let mut best_tail_dir = -1i32;
+        let mut best_tail_score = -1i32;
+        let mut best_flood_dir = -1i32;
+        let mut best_flood_score = -1i32;
+
+        let mut dir = 0i32;
+        while dir < 4 {
+            if dir != opp_dir {
+                let next_i32 = snake_step_cell(cols, rows, head, dir);
+                if next_i32 >= 0 {
+                    let next = next_i32 as usize;
+                    if next < total {
+                        let will_eat = SNAKE_GRID[next] > 0 || (next as i32) == bonus_idx;
+                        let mut collides = false;
+                        let check_end = if will_eat { blen } else if blen > 0 { blen - 1 } else { 0 };
+                        let mut bi = 0usize;
+                        while bi < check_end {
+                            if SNAKE_BODY[bi] as usize == next {
+                                collides = true;
+                                break;
+                            }
+                            bi += 1;
+                        }
+
+                        if !collides {
+                            let v_len = if will_eat {
+                                if blen + 1 > MAX_SNAKE_CELLS { MAX_SNAKE_CELLS } else { blen + 1 }
+                            } else {
+                                blen
+                            };
+                            AI_VIRT_BODY[0] = next as u16;
+                            let mut copy_i = 1usize;
+                            while copy_i < v_len {
+                                AI_VIRT_BODY[copy_i] = SNAKE_BODY[copy_i - 1];
+                                copy_i += 1;
+                            }
+
+                            let (tail_dist, flood_area, _) = ai_virtual_bfs(cols, rows, total, v_len, dir ^ 1, bonus_idx);
+                            if tail_dist > 0 {
+                                let score = tail_dist * 1024 + flood_area + if !will_eat { 512 } else { 0 };
+                                if score > best_tail_score {
+                                    best_tail_score = score;
+                                    best_tail_dir = dir;
+                                }
+                            }
+                            let fscore = flood_area * 4 + if !will_eat { 1 } else { 0 };
+                            if fscore > best_flood_score {
+                                best_flood_score = fscore;
+                                best_flood_dir = dir;
+                            }
+                        }
+                    }
+                }
+            }
+            dir += 1;
+        }
+
+        let chosen = if best_tail_dir >= 0 { best_tail_dir } else { best_flood_dir };
+        if chosen >= 0 {
+            let next_i32 = snake_step_cell(cols, rows, head, chosen);
+            if next_i32 >= 0 {
+                let next = next_i32 as usize;
+                let will_eat = SNAKE_GRID[next] > 0 || (next as i32) == bonus_idx;
+                let v_len = if will_eat {
+                    if blen + 1 > MAX_SNAKE_CELLS { MAX_SNAKE_CELLS } else { blen + 1 }
+                } else {
+                    blen
+                };
+                AI_VIRT_BODY[0] = next as u16;
+                let mut copy_i = 1usize;
+                while copy_i < v_len {
+                    AI_VIRT_BODY[copy_i] = SNAKE_BODY[copy_i - 1];
+                    copy_i += 1;
+                }
+                let (tail_dist, _, farthest) = ai_virtual_bfs(cols, rows, total, v_len, chosen ^ 1, bonus_idx);
+                SNAKE_PATH[0] = next as u16;
+                let sub_goal = if tail_dist > 0 {
+                    AI_VIRT_BODY[v_len - 1] as usize
+                } else {
+                    farthest
+                };
+                let extra = if sub_goal != next {
+                    ai_reconstruct_path(
+                        next,
+                        sub_goal,
+                        &*core::ptr::addr_of!(AI_V_PARENT),
+                        &mut *core::ptr::addr_of_mut!(SNAKE_PATH),
+                        1,
+                    )
+                } else {
+                    0
+                };
+                SNAKE_PATH_LEN = 1 + extra;
+            }
+            return chosen;
+        }
+
+        -1
+    }
+}

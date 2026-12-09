@@ -370,10 +370,7 @@
     var exitBtn = document.getElementById('runner-exit');
     if (!exitBtn || !exitBtn.parentNode) return;
     var group = document.createElement('div');
-    group.style.display = 'inline-flex';
-    group.style.alignItems = 'center';
-    group.style.gap = '0.5rem';
-    group.style.pointerEvents = 'auto';
+    group.className = 'runner-actions';
 
     dailyBtn = document.createElement('button');
     dailyBtn.type = 'button';

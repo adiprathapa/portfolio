@@ -177,27 +177,37 @@
       .runner-overlay.open { display: flex; }
       .runner-hud {
         position: absolute;
-        top: 1.25rem;
+        top: max(1.1rem, env(safe-area-inset-top));
         left: 1.5rem;
         right: 1.5rem;
         z-index: 5;
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 0.75rem;
         pointer-events: none;
+      }
+      .runner-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        pointer-events: auto;
+        flex-shrink: 0;
       }
       .runner-pill {
         pointer-events: auto;
         display: inline-flex;
         align-items: center;
         gap: 1rem;
-        background: rgba(255, 255, 255, 0.8);
+        background: rgba(255, 255, 255, 0.84);
         border: 1px solid rgba(6, 113, 164, 0.18);
         backdrop-filter: blur(10px);
         -webkit-backdrop-filter: blur(10px);
         padding: 0.45rem 1rem;
         border-radius: 9999px;
         font-size: 0.875rem;
+        line-height: 1.2;
+        white-space: nowrap;
         color: var(--ink);
         font-variant-numeric: tabular-nums;
       }
@@ -214,23 +224,59 @@
         will-change: transform, filter;
         filter: drop-shadow(0 8px 10px rgba(6, 113, 164, 0.25));
       }
-      @media (max-width: 760px) {
-        .runner-capoo { width: 58px; }
-        .runner-pill { flex-wrap: wrap; gap: 0.25rem 0.8rem; font-size: 0.75rem; }
-      }
       .runner-exit {
         pointer-events: auto;
-        background: rgba(255, 255, 255, 0.85);
+        background: rgba(255, 255, 255, 0.88);
         border: 1px solid rgba(6, 113, 164, 0.22);
         color: var(--cta);
         border-radius: 9999px;
-        padding: 0.45rem 1rem;
+        padding: 0.42rem 0.95rem;
         font-family: 'Poppins', sans-serif;
-        font-size: 0.85rem;
+        font-size: 0.84rem;
+        line-height: 1.2;
         font-weight: 500;
+        white-space: nowrap;
+        flex-shrink: 0;
         cursor: pointer;
       }
       .runner-exit:hover { background: #fff; }
+      @media (max-width: 760px) {
+        .runner-capoo { width: 58px; }
+        .runner-hud {
+          top: max(0.75rem, env(safe-area-inset-top));
+          left: 0.75rem;
+          right: 0.75rem;
+          flex-direction: column;
+          align-items: stretch;
+          gap: 0.45rem;
+        }
+        .runner-pill {
+          width: 100%;
+          justify-content: space-between;
+          gap: 0.35rem;
+          padding: 0.42rem 0.8rem;
+          font-size: 0.74rem;
+        }
+        .runner-actions {
+          justify-content: flex-end;
+          gap: 0.4rem;
+        }
+        .runner-exit {
+          min-height: 32px;
+          padding: 0.3rem 0.8rem;
+          font-size: 0.76rem;
+        }
+      }
+      @media (max-width: 380px) {
+        .runner-pill {
+          padding: 0.38rem 0.62rem;
+          font-size: 0.68rem;
+        }
+        .runner-exit {
+          padding: 0.28rem 0.66rem;
+          font-size: 0.72rem;
+        }
+      }
       #runner-canvas {
         width: 100%;
         height: 100%;

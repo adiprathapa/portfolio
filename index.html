@@ -53,6 +53,33 @@
     <link rel="preload" href="/headshot.webp" as="image" fetchpriority="high" />
     <link rel="preload" href="/pfp.png" as="image" />
     <style>html.section-arrival body { visibility: hidden; }</style>
+    <style>
+      @media (prefers-reduced-motion: no-preference) {
+        @view-transition {
+          navigation: auto;
+        }
+      }
+    </style>
+    <script type="speculationrules">
+      {
+        "prerender": [
+          {
+            "where": {
+              "href_matches": [
+                "/projects/*",
+                "/arcade",
+                "/arcade/",
+                "/anime",
+                "/anime/",
+                "/support",
+                "/support/"
+              ]
+            },
+            "eagerness": "moderate"
+          }
+        ]
+      }
+    </script>
     <script>
       try {
         if (sessionStorage.getItem('pending-home-section')) {

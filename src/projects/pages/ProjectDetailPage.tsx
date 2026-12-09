@@ -50,6 +50,7 @@ export function ProjectDetailPage({ slug }: { slug: string }) {
       {/* Single centered column for the write-up; "More projects" below uses the full width. */}
       <div className="mx-auto max-w-4xl">
         <div
+          data-vt-project-hero={project.slug}
           className="relative mt-8 flex items-center justify-center overflow-hidden rounded-xl"
           style={{ backgroundColor: color, height: 'clamp(10rem, 22vw, 16rem)' }}
         >

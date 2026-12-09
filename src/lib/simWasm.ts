@@ -1,10 +1,11 @@
 export interface SimWasm {
   frontYs: Float32Array
   backYs: Float32Array
+  foamThick: Float32Array
   v: Float32Array
   particles: Float32Array
-  confetti: Float32Array
-  confettiColors: Uint8Array
+  confettiOut: Float32Array
+  confettiOutColors: Uint8Array
   blobXY: Float32Array
   platformRects: Float32Array
   snakeGrid: Int8Array
@@ -12,17 +13,37 @@ export interface SimWasm {
   liquidReset: () => void
   liquidImpulse: (centerCol: number, strength: number, radius: number) => void
   liquidScrollKick: (dy: number) => void
+  liquidTotalMass: () => number
   liquidStep: (
     tick: number,
+    dt: number,
     baseY: number,
-    tiltSlope: number,
+    tiltTan: number,
     ptrActive: number,
     ptrX: number,
     ptrY: number,
     ptrVx: number,
   ) => void
   stepParticles: (count: number, dt: number, gravity: number) => number
-  stepConfetti: (count: number, dt: number) => number
+  confettiReset: () => void
+  confettiSpawn: (
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    w: number,
+    h: number,
+    pitch: number,
+    roll: number,
+    yaw: number,
+    vpitch: number,
+    vroll: number,
+    vyaw: number,
+    maxLife: number,
+    phase: number,
+    color: number,
+  ) => void
+  stepConfetti: (dt: number) => number
   gradientBlobsStep: (t: number) => void
   platformerFindLanding: (
     count: number,
@@ -43,14 +64,17 @@ interface RawExports {
   memory: WebAssembly.Memory
   liquid_front_ys_ptr: () => number
   liquid_back_ys_ptr: () => number
+  liquid_foam_ptr: () => number
   liquid_v_ptr: () => number
   liquid_reset: () => void
   liquid_impulse: (centerCol: number, strength: number, radius: number) => void
   liquid_scroll_kick: (dy: number) => void
+  liquid_total_mass: () => number
   liquid_step: (
     tick: number,
+    dt: number,
     baseY: number,
-    tiltSlope: number,
+    tiltTan: number,
     ptrActive: number,
     ptrX: number,
     ptrY: number,
@@ -58,9 +82,27 @@ interface RawExports {
   ) => void
   particles_ptr: () => number
   step_particles: (count: number, dt: number, gravity: number) => number
-  confetti_ptr: () => number
-  confetti_colors_ptr: () => number
-  step_confetti: (count: number, dt: number) => number
+  confetti_out_ptr: () => number
+  confetti_out_colors_ptr: () => number
+  confetti_reset: () => void
+  confetti_spawn: (
+    x: number,
+    y: number,
+    vx: number,
+    vy: number,
+    w: number,
+    h: number,
+    pitch: number,
+    roll: number,
+    yaw: number,
+    vpitch: number,
+    vroll: number,
+    vyaw: number,
+    maxLife: number,
+    phase: number,
+    color: number,
+  ) => void
+  step_confetti: (dt: number) => number
   blob_xy_ptr: () => number
   gradient_blobs_step: (t: number) => void
   platform_rects_ptr: () => number
@@ -83,7 +125,8 @@ interface RawExports {
 
 const COLS = 36
 const MAX_PARTICLES = 256
-const MAX_CONFETTI = 128
+const MAX_CONFETTI = 256
+const CONFETTI_OUT_STRIDE = 10
 const BLOB_FLOATS = 22
 const MAX_PLATFORMS = 64
 const MAX_SNAKE_CELLS = 512
@@ -114,10 +157,11 @@ export function loadSimWasm(): Promise<SimWasm | null> {
       const sim: SimWasm = {
         frontYs: new Float32Array(buf, ex.liquid_front_ys_ptr(), COLS),
         backYs: new Float32Array(buf, ex.liquid_back_ys_ptr(), COLS),
+        foamThick: new Float32Array(buf, ex.liquid_foam_ptr(), COLS),
         v: new Float32Array(buf, ex.liquid_v_ptr(), COLS),
         particles: new Float32Array(buf, ex.particles_ptr(), MAX_PARTICLES * 6),
-        confetti: new Float32Array(buf, ex.confetti_ptr(), MAX_CONFETTI * 12),
-        confettiColors: new Uint8Array(buf, ex.confetti_colors_ptr(), MAX_CONFETTI),
+        confettiOut: new Float32Array(buf, ex.confetti_out_ptr(), MAX_CONFETTI * CONFETTI_OUT_STRIDE),
+        confettiOutColors: new Uint8Array(buf, ex.confetti_out_colors_ptr(), MAX_CONFETTI),
         blobXY: new Float32Array(buf, ex.blob_xy_ptr(), BLOB_FLOATS),
         platformRects: new Float32Array(buf, ex.platform_rects_ptr(), MAX_PLATFORMS * 3),
         snakeGrid: new Int8Array(buf, ex.snake_grid_ptr(), MAX_SNAKE_CELLS),
@@ -125,8 +169,11 @@ export function loadSimWasm(): Promise<SimWasm | null> {
         liquidReset: ex.liquid_reset,
         liquidImpulse: ex.liquid_impulse,
         liquidScrollKick: ex.liquid_scroll_kick,
+        liquidTotalMass: ex.liquid_total_mass,
         liquidStep: ex.liquid_step,
         stepParticles: ex.step_particles,
+        confettiReset: ex.confetti_reset,
+        confettiSpawn: ex.confetti_spawn,
         stepConfetti: ex.step_confetti,
         gradientBlobsStep: ex.gradient_blobs_step,
         platformerFindLanding: ex.platformer_find_landing,

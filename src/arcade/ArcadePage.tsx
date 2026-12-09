@@ -1,6 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import { ArrowIcon } from '../components/ui/icons'
+import {
+  isSoundEnabled,
+  playReflexCue,
+  playStreak,
+  playWinChime,
+  setSoundEnabled,
+  subscribeSound,
+} from '../lib/arcadeAudio'
 import { goToHomeSection } from '../lib/homeSectionNavigation'
 import {
   ARCADE_GAMES,
@@ -37,6 +45,7 @@ function initialGameFromQuery(): ArcadeGameId {
 
 export function ArcadePage() {
   const reduceMotion = useReducedMotion()
+  const soundEnabled = useSyncExternalStore(subscribeSound, isSoundEnabled, () => false)
   const [selectedGame, setSelectedGame] = useState<ArcadeGameId>(initialGameFromQuery)
   const [localState, setLocalState] = useState<LocalArcadeState>(() => readArcadeState())
   const [initialsInput, setInitialsInput] = useState(() => readArcadeState().initials)
@@ -80,6 +89,7 @@ export function ArcadePage() {
       setLitRank(pick)
       litAtRef.current = performance.now()
       setReflexPhase('lit')
+      playReflexCue()
     }, delay)
   }, [clearReflexTimer])
 
@@ -132,10 +142,12 @@ export function ArcadePage() {
         clearReflexTimer()
         const avg = Math.round(nextTimes.reduce((a, b) => a + b, 0) / nextTimes.length)
         setReflexPhase('done')
+        playWinChime()
         recordArcadeScore('reflex', avg)
         setLocalState(readArcadeState())
         window.setTimeout(() => refreshRemote('reflex'), 450)
       } else {
+        playStreak(nextTimes.length - 1)
         scheduleNextFlash()
       }
     }
@@ -235,17 +247,48 @@ export function ArcadePage() {
   return (
     <div className="mx-auto min-h-[calc(100svh-4rem)] max-w-7xl px-6">
       <motion.header
-        className="mt-10 lg:mt-16"
+        className="mt-10 flex flex-wrap items-end justify-between gap-4 lg:mt-16"
         initial={reduceMotion ? false : { opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45, ease: EASE }}
       >
-        <h1 className="gradient-text font-normal" style={{ fontSize: TEXT.h1, lineHeight: 1.1 }}>
-          Arcade
-        </h1>
-        <p className="mt-3" style={{ color: COLOR.body, fontSize: TEXT.body }}>
-          Hidden games around the site.
-        </p>
+        <div>
+          <h1 className="gradient-text font-normal" style={{ fontSize: TEXT.h1, lineHeight: 1.1 }}>
+            Arcade
+          </h1>
+          <p className="mt-3" style={{ color: COLOR.body, fontSize: TEXT.body }}>
+            Hidden games around the site.
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-pressed={soundEnabled}
+          aria-label={soundEnabled ? 'Mute arcade sound effects' : 'Enable arcade sound effects'}
+          onClick={() => {
+            const next = !soundEnabled
+            setSoundEnabled(next)
+            if (next) playStreak(0)
+          }}
+          className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0671A4]"
+          style={{
+            border: `1px solid ${soundEnabled ? PRIMARY.a30 : PRIMARY.a15}`,
+            background: soundEnabled ? PRIMARY.a08 : 'rgba(255, 255, 255, 0.58)',
+            color: soundEnabled ? COLOR.primary : COLOR.body,
+          }}
+        >
+          <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            {soundEnabled ? (
+              <>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </>
+            ) : (
+              <path d="M22 9l-6 6M16 9l6 6" />
+            )}
+          </svg>
+          <span>{soundEnabled ? 'Sound on' : 'Sound off'}</span>
+        </button>
       </motion.header>
 
       <div className="mt-10 grid grid-cols-1 gap-10 lg:mt-12 lg:grid-cols-12 lg:items-stretch lg:gap-12">

@@ -675,7 +675,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       const footHalf = CAPOO_W * 0.22
       let landed = false
       if (vy.current >= 0 && t > dropThroughUntil.current) {
-        const wasm = wasmRef.current
+        const wasm = wasmSimRef.current
         let hitWord: (typeof words)[number] | null = null
         if (wasm && words.length > 0) {
           const rectBuf = wasm.platformRects

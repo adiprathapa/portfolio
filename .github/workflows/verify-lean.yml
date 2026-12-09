@@ -1,0 +1,94 @@
+name: Verify Lean 4 Proofs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'lean/**'
+      - 'rust/sim/**'
+      - 'api/leaderboard.ts'
+      - '.github/workflows/verify-lean.yml'
+  pull_request:
+    paths:
+      - 'lean/**'
+      - 'rust/sim/**'
+      - 'api/leaderboard.ts'
+      - '.github/workflows/verify-lean.yml'
+
+jobs:
+  verify-lean:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Lean 4 via elan
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:stable
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Lean 4 proofs (zero sorry)
+        run: |
+          lean --version
+          lean lean/PortfolioProofs.lean 2>&1 | tee lean-verify.log
+          if grep -iE 'sorry|warning:' lean-verify.log; then
+            echo "ERROR: Lean verification produced warnings or sorry"
+            exit 1
+          fi
+
+      - name: Verify Rust/WASM and Lean 4 constants have zero drift
+        run: |
+          python3 - <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          rust_src = Path("rust/sim/src/lib.rs").read_text()
+          lean_src = Path("lean/PortfolioProofs.lean").read_text()
+          api_src = Path("api/leaderboard.ts").read_text()
+
+          def extract(src, pattern, label):
+              m = re.search(pattern, src)
+              if not m:
+                  print(f"ERROR: could not find {label}", file=sys.stderr)
+                  sys.exit(1)
+              return int(m.group(1))
+
+          checks = [
+              (
+                  "COLS / LIQUID_COLS",
+                  extract(rust_src, r"const\s+COLS:\s*usize\s*=\s*(\d+);", "rust COLS"),
+                  extract(lean_src, r"def\s+LIQUID_COLS\s*:\s*Nat\s*:=\s*(\d+)", "lean LIQUID_COLS"),
+              ),
+              (
+                  "LIQUID_DAMPING_60HZ_NUM",
+                  extract(rust_src, r"const\s+LIQUID_DAMPING_60HZ_NUM:\s*u32\s*=\s*(\d+);", "rust LIQUID_DAMPING_60HZ_NUM"),
+                  extract(lean_src, r"def\s+LIQUID_DAMPING_60HZ_NUM\s*:\s*Nat\s*:=\s*(\d+)", "lean LIQUID_DAMPING_60HZ_NUM"),
+              ),
+              (
+                  "MAX_PARTICLES",
+                  extract(rust_src, r"const\s+MAX_PARTICLES:\s*usize\s*=\s*(\d+);", "rust MAX_PARTICLES"),
+                  extract(lean_src, r"def\s+MAX_PARTICLES\s*:\s*Nat\s*:=\s*(\d+)", "lean MAX_PARTICLES"),
+              ),
+              (
+                  "MAX_CONFETTI",
+                  extract(rust_src, r"const\s+MAX_CONFETTI:\s*usize\s*=\s*(\d+);", "rust MAX_CONFETTI"),
+                  extract(lean_src, r"def\s+MAX_CONFETTI\s*:\s*Nat\s*:=\s*(\d+)", "lean MAX_CONFETTI"),
+              ),
+              (
+                  "MAX_SNAKE_CELLS",
+                  extract(rust_src, r"const\s+MAX_SNAKE_CELLS:\s*usize\s*=\s*(\d+);", "rust MAX_SNAKE_CELLS"),
+                  extract(lean_src, r"def\s+MAX_SNAKE_CELLS\s*:\s*Nat\s*:=\s*(\d+)", "lean MAX_SNAKE_CELLS"),
+              ),
+              (
+                  "MAX_ENTRIES",
+                  extract(api_src, r"const\s+MAX_ENTRIES\s*=\s*(\d+)", "api MAX_ENTRIES"),
+                  extract(lean_src, r"def\s+MAX_ENTRIES\s*:\s*Nat\s*:=\s*(\d+)", "lean MAX_ENTRIES"),
+              ),
+          ]
+
+          for name, left, right in checks:
+              if left != right:
+                  print(f"ERROR: constant drift for {name}: source={left} vs lean={right}", file=sys.stderr)
+                  sys.exit(1)
+              print(f"OK: {name} == {left}")
+          PY

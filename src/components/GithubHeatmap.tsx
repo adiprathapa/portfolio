@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import { Section } from './ui/section'
 import { PillButton } from './ui/pill-button'
 import { ArrowIcon, RestartIcon } from './ui/icons'
@@ -55,6 +55,7 @@ function useGridMetrics(wrapRef: React.RefObject<HTMLDivElement | null>) {
 export function GithubHeatmap() {
   const wrapRef = useRef<HTMLDivElement>(null)
   const { cell, gap, visibleCols, stride } = useGridMetrics(wrapRef)
+  const reducedMotion = useReducedMotion()
 
   const [grid, setGrid] = useState<number[][]>([])
   const [total, setTotal] = useState(0)
@@ -101,10 +102,32 @@ export function GithubHeatmap() {
     })
   }
 
+  // Precompute the AI solver's live lookahead trail (step index -> normalized progress).
+  const aiTrail = new Map<string, { t: number; isGoal: boolean }>()
+  if (isGame && game.aiMode && game.aiPath.length > 0) {
+    const pathLen = game.aiPath.length
+    game.aiPath.forEach((pt, i) => {
+      const key = `${pt.c},${pt.r}`
+      if (!snakeColors.has(key) && !aiTrail.has(key)) {
+        aiTrail.set(key, {
+          t: pathLen > 1 ? i / (pathLen - 1) : 1,
+          isGoal: i === pathLen - 1,
+        })
+      }
+    })
+  }
+
   const cellColor = (c: number, r: number, level: number) => {
     if (level === EMPTY_CELL) return 'transparent'
     if (isGame && game.bonusCell && game.bonusCell.c === c && game.bonusCell.r === r) return '#EAB308'
-    return (isGame && snakeColors.get(`${c},${r}`)) || LEVEL_COLORS[level] || LEVEL_COLORS[0]
+    const snakeCol = isGame ? snakeColors.get(`${c},${r}`) : undefined
+    if (snakeCol) return snakeCol
+    const trail = isGame && game.aiMode ? aiTrail.get(`${c},${r}`) : undefined
+    if (trail && level === 0) {
+      const alpha = (0.24 - trail.t * 0.11).toFixed(2)
+      return `rgba(6, 113, 164, ${alpha})`
+    }
+    return LEVEL_COLORS[level] || LEVEL_COLORS[0]
   }
 
   const boardWidth = isGame && game.columnCount > 0
@@ -177,7 +200,16 @@ export function GithubHeatmap() {
                 >
                   {displayGrid.map((week, c) =>
                     week.map((level, r) => {
+                      const liveLevel = isGame ? (game.liveGrid[c]?.[r] ?? level) : level
                       const isBonus = isGame && game.bonusCell?.c === c && game.bonusCell?.r === r
+                      const trail = isGame && game.aiMode && liveLevel !== EMPTY_CELL && !isBonus
+                        ? aiTrail.get(`${c},${r}`)
+                        : undefined
+                      const trailShadow = trail
+                        ? trail.isGoal
+                          ? 'inset 0 0 0 1.5px rgba(6, 113, 164, 0.55)'
+                          : 'inset 0 0 0 1px rgba(6, 113, 164, 0.24)'
+                        : undefined
                       return (
                         <div
                           key={`${c}-${r}`}
@@ -185,9 +217,9 @@ export function GithubHeatmap() {
                             width: cell,
                             height: cell,
                             borderRadius: isBonus ? 4 : 2,
-                            backgroundColor: cellColor(c, r, isGame ? (game.liveGrid[c]?.[r] ?? level) : level),
-                            boxShadow: isBonus ? '0 0 10px rgba(234, 179, 8, 0.7)' : undefined,
-                            transition: isGame ? 'background-color 60ms' : 'none',
+                            backgroundColor: cellColor(c, r, liveLevel),
+                            boxShadow: isBonus ? '0 0 10px rgba(234, 179, 8, 0.7)' : trailShadow,
+                            transition: isGame && !reducedMotion ? 'background-color 60ms' : 'none',
                           }}
                         />
                       )
@@ -203,6 +235,11 @@ export function GithubHeatmap() {
 
                 {game.phase === 'playing' && (
                   <div className="pointer-events-none absolute right-2 top-1 flex select-none items-center gap-2 tabular-nums">
+                    {game.aiMode && (
+                      <span className="rounded-full px-1.5 py-0.5 text-[11px] font-medium" style={{ background: 'rgba(6, 113, 164, 0.12)', color: COLOR.primary }}>
+                        AI
+                      </span>
+                    )}
                     {game.bonusFlash && (
                       <span className="rounded-full px-1.5 py-0.5 text-[11px] font-semibold" style={{ background: 'rgba(234, 179, 8, 0.2)', color: '#A16207' }}>
                         {game.bonusFlash}
@@ -222,12 +259,16 @@ export function GithubHeatmap() {
                 {game.phase === 'over' && (
                   <div className="absolute inset-0 flex flex-col items-center justify-center rounded-xl px-3 py-2 text-center">
                     <span style={{ color: COLOR.ink, fontWeight: 500, fontSize: 17 }}>
-                      {game.cleared ? 'You Win!' : 'Game Over'}
+                      {game.usedAi
+                        ? (game.cleared ? 'AI Cleared the Board' : 'AI Run Complete')
+                        : (game.cleared ? 'You Win!' : 'Game Over')}
                     </span>
                     <span style={{ color: COLOR.primary, fontWeight: 400, fontSize: 13, marginTop: 2 }}>
-                      {game.score > 0 && game.score >= game.best ? `New Best Score: ${game.score}` : `Score: ${game.score}`}
+                      {game.usedAi
+                        ? `Score: ${game.score} · Human leaderboard unaffected`
+                        : (game.score > 0 && game.score >= game.best ? `New Best Score: ${game.score}` : `Score: ${game.score}`)}
                     </span>
-                    <div className="mt-2.5 flex items-center justify-center gap-2">
+                    <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
                       <PillButton
                         className="group px-3.5 py-1.5 text-[13px]"
                         onClick={(e) => { e.stopPropagation(); game.play() }}
@@ -236,6 +277,13 @@ export function GithubHeatmap() {
                           <RestartIcon />
                           <span>Play Again</span>
                         </span>
+                      </PillButton>
+                      <PillButton
+                        variant="soft"
+                        className="px-3.5 py-1.5 text-[13px]"
+                        onClick={(e) => { e.stopPropagation(); game.playAi() }}
+                      >
+                        Watch AI
                       </PillButton>
                       <PillButton
                         variant="soft"
@@ -258,37 +306,86 @@ export function GithubHeatmap() {
               </div>
 
               <div
-                className="flex items-center justify-between gap-3 lg:justify-start"
+                className="flex items-center justify-between gap-3"
                 style={{ width: boardWidth, maxWidth: '100%', marginTop: 6, fontSize: cell < 16 ? 11 : 13, color: COLOR.body }}
               >
                 {game.phase === 'idle' && (
                   <>
                     <span>{total.toLocaleString()} contributions in {HEATMAP_YEAR}</span>
-                    <button
-                      type="button"
-                      className="flex cursor-pointer select-none items-center gap-2 border-0 bg-transparent p-0 text-[10px] lg:hidden lg:text-sm"
-                      style={{ color: 'rgba(6, 113, 164, 0.75)' }}
-                      onClick={game.play}
-                    >
-                      <motion.svg
-                        className="size-2.5 lg:size-3.5"
-                        viewBox="0 0 24 24"
-                        fill="currentColor"
-                        aria-hidden="true"
-                        animate={{ scale: [1, 1.15, 1] }}
-                        transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        className="flex cursor-pointer select-none items-center gap-1.5 border-0 bg-transparent p-0 text-[11px] lg:hidden"
+                        style={{ color: 'rgba(6, 113, 164, 0.8)' }}
+                        onClick={game.play}
                       >
-                        <path d="M5 3l14 9-14 9V3z" />
-                      </motion.svg>
-                      Snake
-                    </button>
+                        <motion.svg
+                          className="size-2.5"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                          aria-hidden="true"
+                          animate={reducedMotion ? undefined : { scale: [1, 1.15, 1] }}
+                          transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+                        >
+                          <path d="M5 3l14 9-14 9V3z" />
+                        </motion.svg>
+                        Snake
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={false}
+                        className="cursor-pointer select-none rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors hover:bg-[#0671A4]/10 lg:text-[12px]"
+                        style={{
+                          color: COLOR.primary,
+                          borderColor: 'rgba(6, 113, 164, 0.25)',
+                          background: 'rgba(6, 113, 164, 0.05)',
+                        }}
+                        onClick={game.playAi}
+                      >
+                        Watch AI
+                      </button>
+                    </div>
                   </>
                 )}
                 {game.phase === 'playing' && (
-                  <span>
-                    <span className="lg:hidden">Swipe to steer</span>
-                    <span className="hidden lg:inline">Arrow keys to steer, Esc to quit</span>
-                  </span>
+                  <>
+                    <span>
+                      {game.aiMode ? (
+                        <>
+                          <span className="lg:hidden">WASM solver active</span>
+                          <span className="hidden lg:inline">WASM solver active · Esc to quit</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="lg:hidden">Swipe to steer</span>
+                          <span className="hidden lg:inline">Arrow keys to steer, Esc to quit</span>
+                        </>
+                      )}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-pressed={game.aiMode}
+                        className="cursor-pointer select-none rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors hover:bg-[#0671A4]/15 lg:text-[12px]"
+                        style={{
+                          color: game.aiMode ? '#FFFFFF' : COLOR.primary,
+                          borderColor: game.aiMode ? COLOR.primary : 'rgba(6, 113, 164, 0.25)',
+                          background: game.aiMode ? COLOR.primary : 'rgba(6, 113, 164, 0.05)',
+                        }}
+                        onClick={game.toggleAi}
+                      >
+                        {game.aiMode ? 'AI: On' : 'Watch AI'}
+                      </button>
+                      <button
+                        type="button"
+                        className="cursor-pointer select-none border-0 bg-transparent p-0 text-[11px] transition-opacity hover:opacity-70 lg:text-[12px]"
+                        style={{ color: COLOR.body }}
+                        onClick={game.exit}
+                      >
+                        Exit
+                      </button>
+                    </div>
+                  </>
                 )}
               </div>
             </>

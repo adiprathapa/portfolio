@@ -2,16 +2,19 @@
 // - dev: /projects/ and /projects/<slug>/ load the projects entry.
 // - preview: serves the generated per-project HTML and 404s unknown slugs,
 //   matching how Vercel serves the static output.
-// - build: writes dist/projects/<slug>/index.html with per-project title,
-//   description, canonical, Open Graph/Twitter tags, JSON-LD and a <noscript>
-//   summary (link previews don't run JS), then regenerates sitemap.xml and
-//   llms.txt. Bad project data fails the build.
+// - build: renders deterministic 1200x630 editorial PNG OG cards (/og/<slug>.png),
+//   writes dist/projects/<slug>/index.html with per-project title, description,
+//   canonical, Open Graph/Twitter tags, markdown alternate link, JSON-LD and a
+//   <noscript> summary (link previews don't run JS), emits per-project
+//   /projects/<slug>.md, and regenerates sitemap.xml, llms.txt, and llms-full.txt.
+//   Bad project data fails the build.
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Plugin, ResolvedConfig } from 'vite'
-import { projects, SITE_ORIGIN, TYPE_LABELS, projectPath, type Project } from '../src/data/projects.ts'
+import { projects, SITE_ORIGIN, TYPE_LABELS, DOMAIN_LABELS, projectPath, type Project } from '../src/data/projects.ts'
 import { projectWriteups } from '../src/data/project-writeups.ts'
 import { formatDateRange } from '../src/data/format.ts'
+import { generateProjectOgCards, ogImagePath, OG_WIDTH, OG_HEIGHT } from './generate-og.ts'
 
 const PROJECTS_PATH_RE = /^\/projects(?:\/([a-z0-9-]+))?\/?$/
 const SLUG_RE = /^[a-z0-9-]+$/
@@ -31,21 +34,50 @@ function absolute(url: string) {
   return url.startsWith('http') ? url : `${SITE_ORIGIN}${url}`
 }
 
-function metaTags({ title, description, url, image, type }: { title: string; description: string; url: string; image: string; type: 'website' | 'article' }) {
+function metaTags({
+  title,
+  description,
+  url,
+  image,
+  imageAlt,
+  imageDimensions,
+  markdownUrl,
+  type,
+}: {
+  title: string
+  description: string
+  url: string
+  image: string
+  imageAlt?: string
+  imageDimensions?: { width: number; height: number }
+  markdownUrl?: string
+  type: 'website' | 'article'
+}) {
   const t = escapeHtml(title)
   const d = escapeHtml(description)
   const lines = [
     `<title>${t}</title>`,
     `<meta name="description" content="${d}" />`,
     `<link rel="canonical" href="${url}" />`,
+  ]
+  if (markdownUrl) {
+    lines.push(`<link rel="alternate" type="text/markdown" href="${markdownUrl}" title="${t} (Markdown)" />`)
+  }
+  lines.push(
     `<meta property="og:type" content="${type}" />`,
     `<meta property="og:url" content="${url}" />`,
     `<meta property="og:title" content="${t}" />`,
     `<meta property="og:description" content="${d}" />`,
     `<meta property="og:image" content="${absolute(image)}" />`,
-  ]
-  if (image === DEFAULT_OG_IMAGE) {
-    lines.push('<meta property="og:image:width" content="1200" />', '<meta property="og:image:height" content="630" />')
+  )
+  if (imageDimensions) {
+    lines.push(
+      `<meta property="og:image:width" content="${imageDimensions.width}" />`,
+      `<meta property="og:image:height" content="${imageDimensions.height}" />`,
+    )
+  }
+  if (imageAlt) {
+    lines.push(`<meta property="og:image:alt" content="${escapeHtml(imageAlt)}" />`)
   }
   lines.push(
     '<meta name="twitter:card" content="summary_large_image" />',
@@ -132,6 +164,69 @@ function validate(publicDir: string) {
   if (errors.length) throw new Error(`[project-pages] invalid project data:\n  - ${errors.join('\n  - ')}`)
 }
 
+function projectMarkdownPath(slug: string) {
+  return `/projects/${slug}.md`
+}
+
+function projectMarkdown(project: Project, headingLevel: 1 | 2 = 1): string {
+  const h1 = '#'.repeat(headingLevel)
+  const h2 = '#'.repeat(headingLevel + 1)
+  const lines: string[] = [
+    `${h1} ${project.title}`,
+    '',
+    `> ${project.tagline}`,
+    '',
+    `- **URL**: ${SITE_ORIGIN}${projectPath(project.slug)}`,
+    `- **Markdown**: ${SITE_ORIGIN}${projectMarkdownPath(project.slug)}`,
+    `- **Type**: ${TYPE_LABELS[project.type]}`,
+    `- **Role**: ${project.role}`,
+    `- **Timeline**: ${formatDateRange(project.start, project.end)}`,
+  ]
+  if (project.event) {
+    const eventText = project.event.url ? `[${project.event.name}](${project.event.url})` : project.event.name
+    lines.push(`- **Event**: ${eventText}`)
+  }
+  if (project.teamSize) {
+    lines.push(`- **Team**: ${project.teamSize}`)
+  }
+  lines.push(
+    `- **Domains**: ${project.domains.map((d) => DOMAIN_LABELS[d]).join(', ')}`,
+    `- **Tech**: ${project.tech.join(', ')}`,
+    '',
+    `${h2} Summary`,
+    '',
+    project.summary,
+  )
+
+  for (const section of projectWriteups[project.slug] ?? []) {
+    lines.push('', `${h2} ${section.heading}`, '')
+    for (let i = 0; i < section.paragraphs.length; i++) {
+      if (i > 0) lines.push('')
+      lines.push(section.paragraphs[i])
+    }
+    if (section.bullets?.length) {
+      lines.push('')
+      for (const b of section.bullets) {
+        lines.push(b.href ? `- [${b.text}](${b.href})` : `- ${b.text}`)
+      }
+    }
+  }
+
+  if (project.links.length) {
+    lines.push('', `${h2} Links`, '')
+    for (const l of project.links) {
+      lines.push(`- [${l.label ?? l.kind}](${l.href})`)
+    }
+  }
+
+  return `${lines.join('\n')}\n`
+}
+
+function llmsFull(llmsBase: string): string {
+  const writeups = projects.map((p) => projectMarkdown(p, 2).trimEnd()).join('\n\n---\n\n')
+  return `${llmsBase.trimEnd()}\n\n## Full Project Writeups\n\nEach project below is also available individually as Markdown at \`/projects/<slug>.md\`.\n\n${writeups}\n`
+}
+
 function sitemap() {
   const urls = ['/', '/projects/', ...projects.map((p) => projectPath(p.slug)), '/anime', '/arcade', '/support', '/calendar.html', '/privacy.html']
   const body = urls
@@ -182,13 +277,21 @@ export function projectPages(): Plugin {
         const outDir = options.dir ?? path.resolve(config.root, config.build.outDir)
         const template = fs.readFileSync(path.join(outDir, 'projects', 'index.html'), 'utf8')
 
+        generateProjectOgCards(projects, outDir)
+
         for (const project of projects) {
           const url = `${SITE_ORIGIN}${projectPath(project.slug)}`
+          const markdownUrl = `${SITE_ORIGIN}${projectMarkdownPath(project.slug)}`
+          const image = project.ogImage ?? ogImagePath(project.slug)
+          const isGeneratedOg = !project.ogImage
           let html = replaceMeta(template, metaTags({
             title: `${project.title} | Adi Prathapa`,
             description: project.summary,
             url,
-            image: project.ogImage ?? DEFAULT_OG_IMAGE,
+            image,
+            imageAlt: `${project.title} — ${project.tagline}`,
+            imageDimensions: isGeneratedOg ? { width: OG_WIDTH, height: OG_HEIGHT } : undefined,
+            markdownUrl,
             type: 'article',
           }))
           html = replaceMarker(html, '<!--jsonld-->', jsonLd({
@@ -198,6 +301,7 @@ export function projectPages(): Plugin {
             headline: project.tagline,
             description: project.summary,
             url,
+            image: absolute(image),
             author: AUTHOR,
             dateCreated: project.start,
             keywords: project.tech.join(', '),
@@ -206,6 +310,7 @@ export function projectPages(): Plugin {
           const dir = path.join(outDir, 'projects', project.slug)
           fs.mkdirSync(dir, { recursive: true })
           fs.writeFileSync(path.join(dir, 'index.html'), html)
+          fs.writeFileSync(path.join(outDir, 'projects', `${project.slug}.md`), projectMarkdown(project, 1))
         }
 
         let indexHtml = replaceMeta(template, metaTags({
@@ -213,6 +318,7 @@ export function projectPages(): Plugin {
           description: INDEX_DESCRIPTION,
           url: `${SITE_ORIGIN}/projects/`,
           image: DEFAULT_OG_IMAGE,
+          imageDimensions: { width: OG_WIDTH, height: OG_HEIGHT },
           type: 'website',
         }))
         indexHtml = replaceMarker(indexHtml, '<!--jsonld-->', jsonLd({
@@ -227,11 +333,16 @@ export function projectPages(): Plugin {
         fs.writeFileSync(path.join(outDir, 'sitemap.xml'), sitemap())
 
         const llmsSource = path.join(config.publicDir, 'llms.txt')
+        const list = projects
+          .map((p) => `- [${p.title}](${SITE_ORIGIN}${projectPath(p.slug)}) ([Markdown](${SITE_ORIGIN}${projectMarkdownPath(p.slug)})): ${p.summary}`)
+          .join('\n')
+        const llmsBase = fs.existsSync(llmsSource)
+          ? fs.readFileSync(llmsSource, 'utf8').replace('<!-- PROJECTS -->', list)
+          : `# Adi Prathapa\n\n## Projects\n\n${list}\n`
         if (fs.existsSync(llmsSource)) {
-          const list = projects.map((p) => `- [${p.title}](${SITE_ORIGIN}${projectPath(p.slug)}): ${p.summary}`).join('\n')
-          const llms = fs.readFileSync(llmsSource, 'utf8').replace('<!-- PROJECTS -->', list)
-          fs.writeFileSync(path.join(outDir, 'llms.txt'), llms)
+          fs.writeFileSync(path.join(outDir, 'llms.txt'), llmsBase)
         }
+        fs.writeFileSync(path.join(outDir, 'llms-full.txt'), llmsFull(llmsBase))
       },
     },
   }

@@ -40,6 +40,7 @@ const CLIENT_TICKET_TTL_MS = 55 * 60 * 1000
 
 const activeRunTickets = new Map<ArcadeGameId, { ticket: RunTicket; receivedAt: number }>()
 const inflightRunTickets = new Map<ArcadeGameId, Promise<RunTicket | null>>()
+const runTicketSeq = new Map<ArcadeGameId, number>()
 
 function isRunTicket(raw: unknown): raw is RunTicket {
   if (!raw || typeof raw !== 'object') return false
@@ -67,6 +68,7 @@ export function getActiveRunTicket(game: ArcadeGameId): RunTicket | null {
 }
 
 export function clearActiveRunTicket(game: ArcadeGameId): void {
+  runTicketSeq.set(game, (runTicketSeq.get(game) ?? 0) + 1)
   activeRunTickets.delete(game)
 }
 
@@ -87,6 +89,9 @@ export async function startArcadeRun(game: ArcadeGameId): Promise<RunTicket | nu
   const existingPromise = inflightRunTickets.get(game)
   if (existingPromise) return existingPromise
 
+  const seq = (runTicketSeq.get(game) ?? 0) + 1
+  runTicketSeq.set(game, seq)
+
   const request = (async (): Promise<RunTicket | null> => {
     try {
       const res = await fetch('/api/leaderboard', {
@@ -101,6 +106,7 @@ export async function startArcadeRun(game: ArcadeGameId): Promise<RunTicket | nu
       if (!res.ok) return null
       const data = (await res.json()) as { mode?: string } & Partial<RunTicket>
       if (data.mode !== 'global' || !isRunTicket(data)) return null
+      if (runTicketSeq.get(game) !== seq) return null
       const ticket: RunTicket = {
         runId: data.runId,
         seed: data.seed,
@@ -111,12 +117,15 @@ export async function startArcadeRun(game: ArcadeGameId): Promise<RunTicket | nu
       return ticket
     } catch {
       return null
-    } finally {
-      inflightRunTickets.delete(game)
     }
   })()
 
   inflightRunTickets.set(game, request)
+  void request.finally(() => {
+    if (inflightRunTickets.get(game) === request) {
+      inflightRunTickets.delete(game)
+    }
+  })
   return request
 }
 
@@ -328,6 +337,7 @@ export function recordArcadeScore(
   if (!Number.isFinite(score) || score <= 0) return null
   const rounded = Math.round(score)
   const runTicket = explicitTicket ?? consumeActiveRunTicket(game)
+  const pendingTicket = !runTicket ? inflightRunTickets.get(game) ?? null : null
   const state = readArcadeState()
   const higher = GAME_BY_ID[game].higherIsBetter
   const currentBest = getPersonalBest(state, game)
@@ -357,24 +367,39 @@ export function recordArcadeScore(
   })
 
   if (typeof window !== 'undefined' && typeof fetch === 'function') {
-    const payload: Record<string, unknown> = {
-      game,
-      initials: entry.initials,
-      score: entry.score,
-      meta,
-      token: getOrCreatePlayerToken(),
+    const submitScore = (ticket: RunTicket | null) => {
+      const payload: Record<string, unknown> = {
+        game,
+        initials: entry.initials,
+        score: entry.score,
+        meta,
+        token: getOrCreatePlayerToken(),
+      }
+      if (ticket) {
+        payload.ticket = ticket
+      }
+      void fetch('/api/leaderboard', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true,
+      }).catch(() => {
+        // Global leaderboard is optional; local persistence already succeeded.
+      })
     }
+
     if (runTicket) {
-      payload.ticket = runTicket
+      submitScore(runTicket)
+    } else if (pendingTicket) {
+      void pendingTicket.then((resolved) => {
+        if (resolved && activeRunTickets.get(game)?.ticket.runId === resolved.runId) {
+          activeRunTickets.delete(game)
+        }
+        submitScore(resolved)
+      })
+    } else {
+      submitScore(null)
     }
-    void fetch('/api/leaderboard', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      keepalive: true,
-    }).catch(() => {
-      // Global leaderboard is optional; local persistence already succeeded.
-    })
   }
 
   return entry

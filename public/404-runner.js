@@ -252,6 +252,56 @@
   var sparkTimer = 0;
   var w = 0, h = 0;
   var pointerStartY = null;
+  var activeRunTicket = null;
+  var runTicketSeq = 0;
+  var pendingRunTicket = null;
+
+  function requestRunTicket() {
+    activeRunTicket = null;
+    if (typeof fetch !== 'function') {
+      pendingRunTicket = null;
+      return;
+    }
+    var seq = ++runTicketSeq;
+    var req = fetch('/api/leaderboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'start',
+        game: 'notfound',
+        token: getPlayerToken(),
+      }),
+    })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        if (seq !== runTicketSeq) return null;
+        if (
+          data &&
+          data.mode === 'global' &&
+          typeof data.runId === 'string' &&
+          data.runId.length > 0 &&
+          typeof data.seed === 'number' &&
+          typeof data.issuedAt === 'number' &&
+          typeof data.mac === 'string' &&
+          data.mac.length > 0
+        ) {
+          var ticket = {
+            runId: data.runId,
+            seed: data.seed,
+            issuedAt: data.issuedAt,
+            mac: data.mac,
+          };
+          activeRunTicket = ticket;
+          return ticket;
+        }
+        return null;
+      })
+      .catch(function () { return null; })
+      .finally(function () {
+        if (pendingRunTicket === req) pendingRunTicket = null;
+      });
+    pendingRunTicket = req;
+  }
 
   function fmtTime(sec) {
     var m = Math.floor(sec / 60);
@@ -285,6 +335,9 @@
 
   function saveScore(pts, timeStr) {
     if (pts <= 0) return;
+    var ticket = activeRunTicket;
+    var pending = ticket ? null : pendingRunTicket;
+    activeRunTicket = null;
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
       var st = raw ? JSON.parse(raw) : { initials: 'YOU', entries: [], plays: {} };
@@ -305,17 +358,36 @@
         };
         st.entries = (st.entries || []).filter(function (e) { return !(e.game === 'notfound' && e.initials === initials); }).concat(entry);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
-        fetch('/api/leaderboard', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        var submitScore = function (resolvedTicket) {
+          var payload = {
             game: 'notfound',
             initials: initials,
             score: pts,
             meta: timeStr,
             token: getPlayerToken(),
-          }),
-        }).catch(function () {});
+          };
+          if (resolvedTicket) {
+            payload.ticket = resolvedTicket;
+          }
+          fetch('/api/leaderboard', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            keepalive: true,
+          }).catch(function () {});
+        };
+        if (ticket) {
+          submitScore(ticket);
+        } else if (pending) {
+          pending.then(function (resolved) {
+            if (resolved && activeRunTicket && activeRunTicket.runId === resolved.runId) {
+              activeRunTicket = null;
+            }
+            submitScore(resolved);
+          });
+        } else {
+          submitScore(null);
+        }
       } else {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
       }
@@ -490,6 +562,7 @@
     startedAt = performance.now();
     lastT = startedAt;
     spawnTimer = 0.25;
+    requestRunTicket();
     scoreEl.textContent = '0';
     levelEl.textContent = '1';
     comboEl.textContent = 'x1';

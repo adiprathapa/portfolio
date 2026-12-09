@@ -28,7 +28,7 @@ import {
 } from './platformer/level'
 import { useIsMobile } from '../hooks/useMediaQuery'
 import { playStreak, playWinChime } from '../lib/arcadeAudio'
-import { recordArcadeScore } from '../lib/arcadeScores'
+import { recordArcadeScore, startArcadeRun } from '../lib/arcadeScores'
 import { loadSimWasm, type SimWasm } from '../lib/simWasm'
 import { launchThemeConfetti, THEME_CONFETTI_COLORS } from '../lib/themeConfetti'
 import { COLOR, PRIMARY } from '../lib/theme'
@@ -540,6 +540,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     const begin = () => {
       drawCapoo()
       setPhaseSync('starting')
+      void startArcadeRun('platformer')
       schedule(() => {
         placeOnFirstWord(PROJECT_SLUGS[0])
         drawCapoo()
@@ -1061,6 +1062,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     setLiveMs(0)
     runStartedAtRef.current = performance.now()
     safeUntilRef.current = performance.now() + 450
+    void startArcadeRun('platformer')
     resetGhostRun()
     initStarsForCard(PROJECT_SLUGS[0])
     setElapsedMs(null)

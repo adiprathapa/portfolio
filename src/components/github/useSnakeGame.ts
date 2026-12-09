@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EMPTY_CELL, ROWS } from './contributions'
 import { playStreak, playWinChime } from '../../lib/arcadeAudio'
-import { recordArcadeScore } from '../../lib/arcadeScores'
+import { clearActiveRunTicket, recordArcadeScore, startArcadeRun } from '../../lib/arcadeScores'
 import { getLoadedSimWasm, loadSimWasm } from '../../lib/simWasm'
 
 const DIR_CODE: Record<Direction, number> = { UP: 0, DOWN: 1, LEFT: 2, RIGHT: 3 }
@@ -395,7 +395,12 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
     speed.current = asAi && !prefersReducedMotion() ? AI_BASE_MS : BASE_MS
     phaseRef.current = 'playing'
     setPhase('playing')
-    if (asAi) syncGridAndRunAi(cols)
+    if (asAi) {
+      clearActiveRunTicket('snake')
+      syncGridAndRunAi(cols)
+    } else {
+      void startArcadeRun('snake')
+    }
     setTick((t) => t + 1)
     scheduleNext()
   }, [source, columns, scheduleNext, syncGridAndRunAi])
@@ -415,6 +420,7 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
     if (nextAi) {
       usedAiRef.current = true
       setUsedAi(true)
+      clearActiveRunTicket('snake')
       if (!prefersReducedMotion()) {
         speed.current = Math.min(speed.current, AI_BASE_MS)
       }

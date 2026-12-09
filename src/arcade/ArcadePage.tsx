@@ -14,11 +14,13 @@ import {
   ARCADE_GAMES,
   GAME_BY_ID,
   claimArcadeInitials,
+  clearActiveRunTicket,
   fetchGlobalLeaderboard,
   getPersonalBest,
   readArcadeState,
   recordArcadeScore,
   sortLeaderboard,
+  startArcadeRun,
   type ArcadeGameId,
   type LeaderboardEntry,
   type LocalArcadeState,
@@ -97,11 +99,13 @@ export function ArcadePage() {
     setSelectedGame('reflex')
     setReflexTimes([])
     setLastHitMs(null)
+    void startArcadeRun('reflex')
     scheduleNextFlash()
   }, [scheduleNextFlash])
 
   const stopReflex = useCallback(() => {
     clearReflexTimer()
+    clearActiveRunTicket('reflex')
     setReflexPhase('idle')
     setLitRank(null)
     setReflexTimes([])

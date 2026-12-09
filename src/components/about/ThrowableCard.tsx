@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, type PointerEvent as ReactPointerEvent 
 import { motion, useAnimation, useMotionValue, useReducedMotion, type PanInfo } from 'framer-motion'
 import type { PhotoCard } from '../../data/aboutCards'
 import { playWhoosh } from '../../lib/arcadeAudio'
+import { getActiveRunTicket, startArcadeRun } from '../../lib/arcadeScores'
 import { clamp } from '../../lib/math'
 import { PRIMARY } from '../../lib/theme'
 
@@ -252,6 +253,7 @@ export function ThrowableCard({ card, zIndex, imageLoaded, onGone, onGrab, onThr
   const handlePointerDown = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {
       captureGrabLever(e.clientX, e.clientY)
+      if (!getActiveRunTicket('throw')) void startArcadeRun('throw')
     },
     [captureGrabLever],
   )
@@ -307,6 +309,7 @@ export function ThrowableCard({ card, zIndex, imageLoaded, onGone, onGrab, onThr
         const coords = pointerClientCoords(event)
         if (coords) captureGrabLever(coords.x, coords.y)
       }
+      if (!getActiveRunTicket('throw')) void startArcadeRun('throw')
       onGrab?.()
     },
     [captureGrabLever, onGrab],

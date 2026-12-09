@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { playCardFlip, playStreak, playWinChime } from '../../lib/arcadeAudio'
+import { clearActiveRunTicket, startArcadeRun } from '../../lib/arcadeScores'
 import { buildDeck, type MemoryCard } from './deck'
 
 const MATCH_REVEAL_MS = 500
@@ -32,6 +33,7 @@ export function useMemoryGame(initialPairs?: number) {
 
   const deal = useCallback((pairs: number) => {
     clearTimers()
+    clearActiveRunTicket('memory')
     setCards(buildDeck(pairs))
     setFlipped(new Set())
     setMatched(new Set())
@@ -55,7 +57,10 @@ export function useMemoryGame(initialPairs?: number) {
 
   const flip = useCallback((id: number) => {
     if (locked.current || flipped.has(id) || matched.has(id)) return
-    if (!startTime) setStartTime(Date.now())
+    if (!startTime) {
+      setStartTime(Date.now())
+      void startArcadeRun('memory')
+    }
     playCardFlip()
 
     const next = [...selected, id]

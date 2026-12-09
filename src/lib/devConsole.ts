@@ -115,66 +115,121 @@ function inspectMemory(sim: SimWasm): WasmDiagnostics['memory'] {
   }
 }
 
-/** Pure JS reference matching `liquid_step` in `rust/sim/src/lib.rs` (36 cols, 4-pass spread). */
+/** Pure JS reference matching 1D finite-volume Rusanov SWE `liquid_step` in `rust/sim/src/lib.rs`. */
 function runLiquidJsTicks(ticks: number): number {
   const COLS = 36
-  const INV_N = 1 / (COLS - 1)
-  const STIFFNESS = 0.028
-  const DAMPING = 0.945
-  const SPREAD = 0.24
-  const h = new Float32Array(COLS)
-  const v = new Float32Array(COLS)
-  const leftD = new Float32Array(COLS)
-  const rightD = new Float32Array(COLS)
+  const LEFT_X = 68.0
+  const RIGHT_X = 224.0
+  const SWE_DX = (RIGHT_X - LEFT_X) / (COLS - 1)
+  const SWE_GRAVITY = 140.0
+  const SWE_BASE_DEPTH = 72.0
+  const SWE_MIN_DEPTH = 14.0
+  const SWE_MAX_DEPTH = 130.0
+  const LIQUID_DRAG_RATE = 1.65
+
+  const dt = 1 / 60
+  const baseY = 120.0
+  const clampedDt = Math.min(0.05, Math.max(0.001, dt))
+  const clampedTan = Math.min(0.75, Math.max(-0.75, 0.15))
+  const substeps = Math.min(14, Math.floor(clampedDt * 250.0) + 1)
+  const subDt = clampedDt / substeps
+  const dtOverDx = subDt / SWE_DX
+  const dampFactor = Math.exp(-LIQUID_DRAG_RATE * subDt)
+  const srcCoeff = -subDt * SWE_GRAVITY * clampedTan
+  const backAlpha = 1.0 - Math.exp(-8.5 * clampedDt)
+  const foamAlpha = 1.0 - Math.exp(-6.5 * clampedDt)
+
+  const h = new Float32Array(COLS).fill(SWE_BASE_DEPTH)
+  const q = new Float32Array(COLS)
+  const hNext = new Float32Array(COLS)
+  const qNext = new Float32Array(COLS)
+  const fluxH = new Float32Array(COLS + 1)
+  const fluxQ = new Float32Array(COLS + 1)
+  const backH = new Float32Array(COLS)
+  const frontYs = new Float32Array(COLS)
+  const backYs = new Float32Array(COLS)
+  const foamThick = new Float32Array(COLS).fill(7.2)
 
   for (let step = 0; step < ticks; step++) {
-    const tick = step * 0.016
-    const ambient = Math.sin(tick * 1.15) * 0.08
-    v[0] += ambient
-    v[COLS - 1] -= ambient * 0.8
+    const tick = step * dt
+    const ambient = Math.sin(tick * 1.15) * 42.0 * clampedDt
+    q[2] += ambient
+    q[COLS - 3] += ambient * 0.7
 
-    for (let i = 0; i < COLS; i++) {
-      const restH = -(i * INV_N - 0.5) * 0.15
-      const force = -STIFFNESS * (h[i] - restH)
-      v[i] = (v[i] + force) * DAMPING
-      h[i] += v[i]
-      if (h[i] > 58) {
-        h[i] = 58
-        v[i] *= -0.3
-      } else if (h[i] < -54) {
-        h[i] = -54
-        v[i] *= -0.3
+    for (let s = 0; s < substeps; s++) {
+      const h0 = h[0]
+      fluxH[0] = 0.0
+      fluxQ[0] = 0.5 * SWE_GRAVITY * h0 * h0
+
+      for (let i = 0; i < COLS - 1; i++) {
+        const hl = h[i]
+        const ql = q[i]
+        const hr = h[i + 1]
+        const qr = q[i + 1]
+
+        const ul = ql / hl
+        const ur = qr / hr
+        const cl = Math.sqrt(SWE_GRAVITY * hl)
+        const cr = Math.sqrt(SWE_GRAVITY * hr)
+
+        const sl = (ul < 0 ? -ul : ul) + cl
+        const sr = (ur < 0 ? -ur : ur) + cr
+        const smax = sl > sr ? sl : sr
+
+        const fql = ql * ul + 0.5 * SWE_GRAVITY * hl * hl
+        const fqr = qr * ur + 0.5 * SWE_GRAVITY * hr * hr
+
+        fluxH[i + 1] = 0.5 * (ql + qr) - 0.5 * smax * (hr - hl)
+        fluxQ[i + 1] = 0.5 * (fql + fqr) - 0.5 * smax * (qr - ql)
+      }
+
+      const hn = h[COLS - 1]
+      fluxH[COLS] = 0.0
+      fluxQ[COLS] = 0.5 * SWE_GRAVITY * hn * hn
+
+      for (let c = 0; c < COLS; c++) {
+        const hCur = h[c]
+        const qCur = q[c]
+        const rawH = hCur - dtOverDx * (fluxH[c + 1] - fluxH[c])
+        hNext[c] = rawH < SWE_MIN_DEPTH ? SWE_MIN_DEPTH : rawH > SWE_MAX_DEPTH ? SWE_MAX_DEPTH : rawH
+        qNext[c] = (qCur - dtOverDx * (fluxQ[c + 1] - fluxQ[c]) + srcCoeff * hCur) * dampFactor
+      }
+
+      qNext[0] = 0.0
+      qNext[COLS - 1] = 0.0
+
+      for (let k = 0; k < COLS; k++) {
+        h[k] = hNext[k]
+        q[k] = qNext[k]
       }
     }
 
-    for (let pass = 0; pass < 4; pass++) {
-      for (let j = 0; j < COLS; j++) {
-        if (j > 0) {
-          const d = SPREAD * (h[j] - h[j - 1])
-          leftD[j] = d
-          v[j - 1] += d
-        }
-        if (j < COLS - 1) {
-          const d = SPREAD * (h[j] - h[j + 1])
-          rightD[j] = d
-          v[j + 1] += d
-        }
-      }
-      for (let k = 0; k < COLS; k++) {
-        if (k > 0) h[k - 1] += leftD[k] * 0.5
-        if (k < COLS - 1) h[k + 1] += rightD[k] * 0.5
-      }
+    for (let m = 0; m < COLS; m++) {
+      const eta = SWE_BASE_DEPTH - h[m]
+      const etaMirror = SWE_BASE_DEPTH - h[COLS - 1 - m]
+      const targetBack = etaMirror * 0.45 + eta * 0.25 + Math.sin(tick * 1.4 + m * 0.35) * 2.0
+      backH[m] += (targetBack - backH[m]) * backAlpha
+
+      frontYs[m] = baseY + eta
+      backYs[m] = baseY + 4.0 + backH[m]
+
+      const curv = m > 0 && m < COLS - 1 ? h[m - 1] - 2.0 * h[m] + h[m + 1] : 0.0
+      const absCurv = curv < 0 ? -curv : curv
+      const rawFoam = 7.2 + absCurv * 0.55 - curv * 0.18
+      const targetFoam = rawFoam < 5.4 ? 5.4 : rawFoam > 10.6 ? 10.6 : rawFoam
+      foamThick[m] += (targetFoam - foamThick[m]) * foamAlpha
     }
   }
-  return h[0]
+  return frontYs[0] + backYs[0] + foamThick[0]
 }
 
 interface BenchExports {
   liquid_reset: () => void
   liquid_step: (
     tick: number,
+    dt: number,
     baseY: number,
-    tiltSlope: number,
+    tiltTan: number,
     ptrActive: number,
     ptrX: number,
     ptrY: number,
@@ -209,15 +264,17 @@ async function runWasmBenchmark(ticks = 10_000): Promise<WasmBenchmarkResult | n
   const bench = await loadIsolatedBenchWasm()
   if (!bench) return null
 
+  const dt = 1 / 60
+
   // Short warmup for both engines before timing.
   bench.liquid_reset()
-  for (let i = 0; i < 200; i++) bench.liquid_step(i * 0.016, 120, 0.15, 0, 0, 0, 0)
+  for (let i = 0; i < 200; i++) bench.liquid_step(i * dt, dt, 120, 0.15, 0, 0, 0, 0)
   runLiquidJsTicks(200)
 
   bench.liquid_reset()
   const t0 = performance.now()
   for (let i = 0; i < ticks; i++) {
-    bench.liquid_step(i * 0.016, 120, 0.15, 0, 0, 0, 0)
+    bench.liquid_step(i * dt, dt, 120, 0.15, 0, 0, 0, 0)
   }
   const wasmMs = Math.max(0.01, performance.now() - t0)
 

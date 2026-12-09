@@ -25,30 +25,16 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
     ctx.fillStyle = 'white';
-    ctx.fillText(text, mw / 2, baselineY);
 
-    var pixels = ctx.getImageData(0, 0, c.width, c.height).data;
-    var minX = c.width;
-    var maxX = -1;
-    for (var y = 0; y < c.height; y += 1) {
-      for (var x = 0; x < c.width; x += 1) {
-        if (pixels[(y * c.width + x) * 4 + 3] > 0) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-        }
-      }
+    var metrics = ctx.measureText(text);
+    var visualCenterCorrection = 0;
+    if (
+      typeof metrics.actualBoundingBoxLeft === 'number' &&
+      typeof metrics.actualBoundingBoxRight === 'number'
+    ) {
+      visualCenterCorrection = (metrics.actualBoundingBoxLeft - metrics.actualBoundingBoxRight) / 2;
     }
-
-    if (maxX >= minX) {
-      var glyphCenter = (minX + maxX) / 2;
-      var visualCenterCorrection = (c.width / 2 - glyphCenter) / s;
-      ctx.clearRect(0, 0, mw, mh);
-      ctx.font = font;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = 'white';
-      ctx.fillText(text, mw / 2 + visualCenterCorrection, baselineY);
-    }
+    ctx.fillText(text, mw / 2 + visualCenterCorrection, baselineY);
 
     var url = 'url(' + c.toDataURL('image/png') + ')';
     el.style.webkitMaskImage = url;
@@ -195,15 +181,15 @@
       ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
     }
 
-    function paintAtClient(cx, cy) {
-      var rect = el.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) return;
-      if (cx < rect.left || cx > rect.right || cy < rect.top || cy > rect.bottom) {
+    function paintAtClient(cx, cy, rect) {
+      var bounds = rect || el.getBoundingClientRect();
+      if (bounds.width === 0 || bounds.height === 0) return;
+      if (cx < bounds.left || cx > bounds.right || cy < bounds.top || cy > bounds.bottom) {
         lastX = null; lastY = null;
         return;
       }
-      var x = ((cx - rect.left) / rect.width) * W;
-      var y = ((cy - rect.top) / rect.height) * H;
+      var x = ((cx - bounds.left) / bounds.width) * W;
+      var y = ((cy - bounds.top) / bounds.height) * H;
       var radius = 110;
       if (lastX !== null && lastY !== null) {
         var dx = x - lastX, dy = y - lastY;
@@ -220,9 +206,20 @@
     }
 
     function onMove(e) {
-      lastClientX = e.clientX;
-      lastClientY = e.clientY;
-      paintAtClient(e.clientX, e.clientY);
+      var rect = el.getBoundingClientRect();
+      var coalesced = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : null;
+      if (coalesced && coalesced.length > 0) {
+        for (var i = 0; i < coalesced.length; i++) {
+          var pt = coalesced[i];
+          lastClientX = pt.clientX;
+          lastClientY = pt.clientY;
+          paintAtClient(pt.clientX, pt.clientY, rect);
+        }
+      } else {
+        lastClientX = e.clientX;
+        lastClientY = e.clientY;
+        paintAtClient(e.clientX, e.clientY, rect);
+      }
     }
 
     function onScroll() {
@@ -251,10 +248,113 @@
     if (!content || content.querySelector('.video-footer__clocks')) return;
 
     var CLOCKS = [
-      { city: 'Ithaca, NY', timeZone: 'America/New_York' },
-      { city: 'Omaha, NE', timeZone: 'America/Chicago' },
-      { city: 'San Francisco, CA', timeZone: 'America/Los_Angeles' }
+      { city: 'Ithaca, NY', timeZone: 'America/New_York', lat: 42.44, lon: -76.5, id: 'ithaca' },
+      { city: 'Omaha, NE', timeZone: 'America/Chicago', lat: 41.26, lon: -95.93, id: 'omaha' },
+      { city: 'San Francisco, CA', timeZone: 'America/Los_Angeles', lat: 37.77, lon: -122.42, id: 'sf' }
     ];
+
+    var RIM_RADIUS = 46;
+    var RIM_CIRCUMFERENCE = 2 * Math.PI * RIM_RADIUS;
+    var DEG_TO_RAD = Math.PI / 180;
+    var RAD_TO_DEG = 180 / Math.PI;
+    var ESCAPEMENT_WN = 36;
+    var ESCAPEMENT_ZETA = 0.38;
+    var ESCAPEMENT_WD = ESCAPEMENT_WN * Math.sqrt(1 - ESCAPEMENT_ZETA * ESCAPEMENT_ZETA);
+    var ESCAPEMENT_ZETA_RATIO = ESCAPEMENT_ZETA / Math.sqrt(1 - ESCAPEMENT_ZETA * ESCAPEMENT_ZETA);
+
+    function getSolarAltitudeDeg(date, latDeg, lonDeg) {
+      var startOfYear = Date.UTC(date.getUTCFullYear(), 0, 1);
+      var dayOfYear = Math.floor((date.getTime() - startOfYear) / 86400000) + 1;
+      var utcHours =
+        date.getUTCHours() +
+        date.getUTCMinutes() / 60 +
+        date.getUTCSeconds() / 3600;
+      var gamma = ((2 * Math.PI) / 365) * (dayOfYear - 1 + (utcHours - 12) / 24);
+      var eqTime =
+        229.18 *
+        (0.000075 +
+          0.001868 * Math.cos(gamma) -
+          0.032077 * Math.sin(gamma) -
+          0.014615 * Math.cos(2 * gamma) -
+          0.040849 * Math.sin(2 * gamma));
+      var decl =
+        0.006918 -
+        0.399912 * Math.cos(gamma) +
+        0.070257 * Math.sin(gamma) -
+        0.006758 * Math.cos(2 * gamma) +
+        0.000907 * Math.sin(2 * gamma) -
+        0.002697 * Math.cos(3 * gamma) +
+        0.00148 * Math.sin(3 * gamma);
+      var trueSolarMin = (((utcHours * 60 + eqTime + 4 * lonDeg) % 1440) + 1440) % 1440;
+      var hourAngle = (trueSolarMin / 4 - 180) * DEG_TO_RAD;
+      var latRad = latDeg * DEG_TO_RAD;
+      var sinAlt =
+        Math.sin(latRad) * Math.sin(decl) +
+        Math.cos(latRad) * Math.cos(decl) * Math.cos(hourAngle);
+      return Math.asin(Math.max(-1, Math.min(1, sinAlt))) * RAD_TO_DEG;
+    }
+
+    function getSolarState(altitude) {
+      if (altitude >= 6) {
+        var dayFactor = Math.max(0, Math.min(1, (altitude - 6) / 65));
+        var dayNorm = Math.max(0.04, Math.min(1, (altitude + 6) / 81));
+        return {
+          altitude: altitude,
+          phase: 'day',
+          arcLength: dayNorm * RIM_CIRCUMFERENCE,
+          arcStroke: 'rgba(255, 255, 255, 0.86)',
+          rimStroke: 'rgba(255, 255, 255, 0.36)',
+          dialTop: 'rgba(255, 255, 255, ' + (0.15 + dayFactor * 0.09).toFixed(3) + ')',
+          dialBottom: 'rgba(255, 255, 255, ' + (0.05 + dayFactor * 0.05).toFixed(3) + ')',
+          digitalBg: 'linear-gradient(180deg, rgba(255, 255, 255, 0.20), rgba(255, 255, 255, 0.10))',
+          digitalBorder: 'rgba(255, 255, 255, 0.58)',
+          periodGlyph: '☀',
+          phaseLabel: 'daylight'
+        };
+      }
+      if (altitude > -6) {
+        var warmth = 1 - Math.abs(altitude) / 6;
+        var twiNorm = Math.max(0.04, Math.min(1, (altitude + 6) / 81));
+        return {
+          altitude: altitude,
+          phase: 'twilight',
+          arcLength: twiNorm * RIM_CIRCUMFERENCE,
+          arcStroke: 'rgba(253, 224, 138, 0.90)',
+          rimStroke: 'rgba(253, 224, 158, 0.38)',
+          dialTop: 'rgba(253, 211, 122, ' + (0.2 + warmth * 0.1).toFixed(3) + ')',
+          dialBottom: 'rgba(18, 46, 74, 0.24)',
+          digitalBg: 'linear-gradient(180deg, rgba(253, 211, 122, 0.24), rgba(18, 46, 74, 0.26))',
+          digitalBorder: 'rgba(253, 224, 158, 0.62)',
+          periodGlyph: '◐',
+          phaseLabel: 'twilight'
+        };
+      }
+      var nightDepth = Math.max(0, Math.min(1, (-altitude - 6) / 45));
+      var nightNorm = Math.max(0.06, Math.min(0.32, ((-altitude - 6) / 72) * 0.26 + 0.06));
+      return {
+        altitude: altitude,
+        phase: 'night',
+        arcLength: nightNorm * RIM_CIRCUMFERENCE,
+        arcStroke: 'rgba(186, 230, 253, 0.44)',
+        rimStroke: 'rgba(186, 224, 248, 0.28)',
+        dialTop: 'rgba(11, 37, 63, ' + (0.3 + nightDepth * 0.12).toFixed(3) + ')',
+        dialBottom: 'rgba(6, 22, 39, ' + (0.38 + nightDepth * 0.14).toFixed(3) + ')',
+        digitalBg: 'linear-gradient(180deg, rgba(11, 37, 63, 0.34), rgba(6, 22, 39, 0.44))',
+        digitalBorder: 'rgba(186, 224, 248, 0.44)',
+        periodGlyph: '☾',
+        phaseLabel: 'night'
+      };
+    }
+
+    function getEscapementSecondAngle(date) {
+      var s = date.getUTCSeconds();
+      var t = date.getUTCMilliseconds() / 1000;
+      if (t >= 0.4) return s * 6;
+      var decay = Math.exp(-ESCAPEMENT_ZETA * ESCAPEMENT_WN * t);
+      var step =
+        1 - decay * (Math.cos(ESCAPEMENT_WD * t) + ESCAPEMENT_ZETA_RATIO * Math.sin(ESCAPEMENT_WD * t));
+      return (s - 1) * 6 + step * 6;
+    }
 
     var NS = 'http://www.w3.org/2000/svg';
     var wrap = document.createElement('div');
@@ -277,14 +377,44 @@
       svg.setAttribute('class', 'video-footer__clock-dial');
       svg.setAttribute('aria-hidden', 'true');
 
+      var gradId = 'shared-footer-clock-dial-' + clock.id;
+      var defs = document.createElementNS(NS, 'defs');
+      var grad = document.createElementNS(NS, 'linearGradient');
+      grad.setAttribute('id', gradId);
+      grad.setAttribute('x1', '0%');
+      grad.setAttribute('y1', '0%');
+      grad.setAttribute('x2', '0%');
+      grad.setAttribute('y2', '100%');
+      var stopTop = document.createElementNS(NS, 'stop');
+      stopTop.setAttribute('offset', '0%');
+      stopTop.setAttribute('stop-color', 'rgba(255, 255, 255, 0.14)');
+      var stopBottom = document.createElementNS(NS, 'stop');
+      stopBottom.setAttribute('offset', '100%');
+      stopBottom.setAttribute('stop-color', 'rgba(255, 255, 255, 0.06)');
+      grad.appendChild(stopTop);
+      grad.appendChild(stopBottom);
+      defs.appendChild(grad);
+      svg.appendChild(defs);
+
       var face = document.createElementNS(NS, 'circle');
       face.setAttribute('cx', '50');
       face.setAttribute('cy', '50');
-      face.setAttribute('r', '46');
-      face.setAttribute('fill', 'rgba(255, 255, 255, 0.08)');
-      face.setAttribute('stroke', 'rgba(255, 255, 255, 0.42)');
+      face.setAttribute('r', String(RIM_RADIUS));
+      face.setAttribute('fill', 'url(#' + gradId + ')');
+      face.setAttribute('stroke', 'rgba(255, 255, 255, 0.36)');
       face.setAttribute('stroke-width', '1.4');
       svg.appendChild(face);
+
+      var solarArc = document.createElementNS(NS, 'circle');
+      solarArc.setAttribute('cx', '50');
+      solarArc.setAttribute('cy', '50');
+      solarArc.setAttribute('r', String(RIM_RADIUS));
+      solarArc.setAttribute('fill', 'none');
+      solarArc.setAttribute('stroke', 'rgba(255, 255, 255, 0.86)');
+      solarArc.setAttribute('stroke-width', '2');
+      solarArc.setAttribute('stroke-linecap', 'round');
+      solarArc.setAttribute('transform', 'rotate(-90 50 50)');
+      svg.appendChild(solarArc);
 
       for (var i = 0; i < 12; i++) {
         var isQuarter = i % 3 === 0;
@@ -360,7 +490,22 @@
       hands.push({
         city: clock.city,
         timeZone: clock.timeZone,
+        lat: clock.lat,
+        lon: clock.lon,
+        formatter: new Intl.DateTimeFormat('en-US', {
+          timeZone: clock.timeZone,
+          hour: 'numeric',
+          minute: 'numeric',
+          second: 'numeric',
+          hour12: false,
+          timeZoneName: 'short'
+        }),
         item: item,
+        face: face,
+        solarArc: solarArc,
+        stopTop: stopTop,
+        stopBottom: stopBottom,
+        digitalEl: digitalEl,
         h: hLine,
         m: mLine,
         s: sLine,
@@ -372,17 +517,19 @@
 
     content.insertBefore(wrap, content.firstChild);
 
+    var mqDesktop = window.matchMedia('(min-width: ' + DESKTOP_MIN_WIDTH + 'px)');
+    var mqReduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var inView = false;
+    var intervalId = 0;
+    var rafId = 0;
+    var lastAngle = NaN;
+
     function update() {
       var now = new Date();
+      var useEscapement = !mqReduced.matches;
+      var secAngle = useEscapement ? getEscapementSecondAngle(now) : now.getUTCSeconds() * 6;
       hands.forEach(function (entry) {
-        var parts = new Intl.DateTimeFormat('en-US', {
-          timeZone: entry.timeZone,
-          hour: 'numeric',
-          minute: 'numeric',
-          second: 'numeric',
-          hour12: false,
-          timeZoneName: 'short'
-        }).formatToParts(now);
+        var parts = entry.formatter.formatToParts(now);
         var get = function (t) {
           for (var k = 0; k < parts.length; k++) {
             if (parts[k].type === t) return parts[k].value;
@@ -395,21 +542,104 @@
         var s = Number(get('second') || 0);
         var tz = get('timeZoneName');
         var ampm = h24 >= 12 ? 'PM' : 'AM';
-        var isDay = h24 >= 6 && h24 < 19;
+        var solar = getSolarState(getSolarAltitudeDeg(now, entry.lat, entry.lon));
         var timeText = h12 + ':' + String(m).padStart(2, '0');
         var secText = String(s).padStart(2, '0');
+
+        entry.item.setAttribute('data-solar-phase', solar.phase);
+        entry.stopTop.setAttribute('stop-color', solar.dialTop);
+        entry.stopBottom.setAttribute('stop-color', solar.dialBottom);
+        entry.face.setAttribute('stroke', solar.rimStroke);
+        entry.solarArc.setAttribute('stroke', solar.arcStroke);
+        entry.solarArc.setAttribute(
+          'stroke-dasharray',
+          solar.arcLength.toFixed(2) + ' ' + RIM_CIRCUMFERENCE.toFixed(2)
+        );
+        entry.digitalEl.style.background = solar.digitalBg;
+        entry.digitalEl.style.borderColor = solar.digitalBorder;
+
         entry.h.setAttribute('transform', 'rotate(' + ((h24 % 12) * 30 + m * 0.5) + ' 50 50)');
         entry.m.setAttribute('transform', 'rotate(' + (m * 6 + s * 0.1) + ' 50 50)');
-        entry.s.setAttribute('transform', 'rotate(' + (s * 6) + ' 50 50)');
-        entry.period.textContent = (isDay ? '☀ ' : '☾ ') + tz;
+        entry.s.setAttribute('transform', 'rotate(' + secAngle.toFixed(2) + ' 50 50)');
+        entry.period.textContent = solar.periodGlyph + ' ' + tz;
         entry.time.textContent = timeText;
         entry.sub.textContent = ':' + secText + ' ' + ampm;
-        entry.item.title = entry.city + ': ' + timeText + ' ' + ampm + ' ' + tz + ' — click to toggle digital';
+        entry.item.title =
+          entry.city +
+          ': ' +
+          timeText +
+          ' ' +
+          ampm +
+          ' ' +
+          tz +
+          ' (' +
+          solar.phaseLabel +
+          ', ' +
+          Math.round(solar.altitude) +
+          '° sun) — click to toggle digital';
       });
     }
 
+    function stopRaf() {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      lastAngle = NaN;
+    }
+
+    function tickEscapement() {
+      rafId = 0;
+      if (!inView || !mqDesktop.matches || document.hidden || mqReduced.matches) return;
+      var angle = getEscapementSecondAngle(new Date());
+      if (isNaN(lastAngle) || Math.abs(angle - lastAngle) > 0.005) {
+        lastAngle = angle;
+        var transform = 'rotate(' + angle.toFixed(2) + ' 50 50)';
+        for (var i = 0; i < hands.length; i++) {
+          hands[i].s.setAttribute('transform', transform);
+        }
+      }
+      rafId = window.requestAnimationFrame(tickEscapement);
+    }
+
+    function syncClocks() {
+      var shouldRun = inView && mqDesktop.matches && !document.hidden;
+      if (shouldRun && !intervalId) {
+        update();
+        intervalId = window.setInterval(update, 1000);
+      } else if (!shouldRun && intervalId) {
+        window.clearInterval(intervalId);
+        intervalId = 0;
+      }
+
+      if (shouldRun && !mqReduced.matches) {
+        if (!rafId) rafId = window.requestAnimationFrame(tickEscapement);
+      } else {
+        stopRaf();
+      }
+    }
+
     update();
-    window.setInterval(update, 1000);
+
+    if (typeof IntersectionObserver !== 'undefined') {
+      var clockObserver = new IntersectionObserver(
+        function (entries) {
+          inView = Boolean(entries[0] && entries[0].isIntersecting);
+          syncClocks();
+        },
+        { threshold: 0 }
+      );
+      clockObserver.observe(wrap);
+    } else {
+      inView = true;
+      syncClocks();
+    }
+
+    if (mqDesktop.addEventListener) mqDesktop.addEventListener('change', syncClocks);
+    else if (mqDesktop.addListener) mqDesktop.addListener(syncClocks);
+    if (mqReduced.addEventListener) mqReduced.addEventListener('change', syncClocks);
+    else if (mqReduced.addListener) mqReduced.addListener(syncClocks);
+    document.addEventListener('visibilitychange', syncClocks);
   }
 
   function setupFooterSafeAreaTint() {

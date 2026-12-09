@@ -661,6 +661,7 @@
     setupFooterSafeAreaTint();
     setupFooterClocks();
     setupHomeSectionLinks();
+    setupStaticCommandPalette();
     var el = document.querySelector('.video-footer__word');
     if (!el) return;
     setupVideoLoading(el);
@@ -674,6 +675,201 @@
     };
     if (mq.addEventListener) mq.addEventListener('change', onChange);
     else if (mq.addListener) mq.addListener(onChange);
+  }
+
+  function setupStaticCommandPalette() {
+    if (window.__adiStaticPaletteMounted) return;
+    window.__adiStaticPaletteMounted = true;
+
+    var ITEMS = [
+      { group: 'Sections', label: 'Home', subtitle: '/', href: '/' },
+      { group: 'Sections', label: 'About', subtitle: 'Homepage · #about', href: '/#about' },
+      { group: 'Sections', label: 'Projects', subtitle: 'Homepage · #projects', href: '/#projects' },
+      { group: 'Sections', label: 'Experience', subtitle: 'Homepage · #experience', href: '/#experience' },
+      { group: 'Sections', label: 'Education', subtitle: 'Homepage · #education', href: '/#education' },
+      { group: 'Sections', label: 'Open Source', subtitle: 'Homepage · #open-source', href: '/#open-source' },
+      { group: 'Sections', label: 'Contact', subtitle: 'Homepage · #contact', href: '/#contact' },
+      { group: 'Pages', label: 'All Projects', subtitle: '/projects/', href: '/projects/' },
+      { group: 'Pages', label: 'Arcade Leaderboard', subtitle: '/arcade/', href: '/arcade/' },
+      { group: 'Pages', label: 'Anime', subtitle: '/anime/', href: '/anime/' },
+      { group: 'Pages', label: 'Support', subtitle: '/support/', href: '/support/' },
+      { group: 'Pages', label: 'Calendar', subtitle: '/calendar.html', href: '/calendar.html' },
+      { group: 'Pages', label: 'Privacy', subtitle: '/privacy.html', href: '/privacy.html' }
+    ];
+
+    var backdrop = null;
+    var input = null;
+    var listEl = null;
+    var activeIdx = 0;
+    var filtered = ITEMS;
+    var prevHtmlOverflow = '';
+    var prevBodyOverflow = '';
+    var prevBodyPadding = '';
+
+    function closePalette() {
+      if (!backdrop) return;
+      backdrop.remove();
+      backdrop = null;
+      input = null;
+      listEl = null;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.body.style.paddingRight = prevBodyPadding;
+    }
+
+    function navigate(item) {
+      closePalette();
+      if (item.href.indexOf('/#') === 0) {
+        try { sessionStorage.setItem(HOME_SECTION_KEY, item.href.slice(1)); } catch (e) {}
+        window.location.href = '/';
+      } else {
+        window.location.href = item.href;
+      }
+    }
+
+    function renderList() {
+      if (!listEl) return;
+      listEl.innerHTML = '';
+      if (filtered.length === 0) {
+        var empty = document.createElement('div');
+        empty.textContent = 'No matching commands.';
+        empty.style.cssText = 'padding:20px 16px;text-align:center;color:#64748B;font-size:13px;';
+        listEl.appendChild(empty);
+        return;
+      }
+      var lastGroup = '';
+      for (var i = 0; i < filtered.length; i++) {
+        (function (idx, item) {
+          if (item.group !== lastGroup) {
+            lastGroup = item.group;
+            var hdr = document.createElement('div');
+            hdr.textContent = item.group;
+            hdr.style.cssText = 'padding:8px 16px 4px;font-size:11px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#64748B;';
+            listEl.appendChild(hdr);
+          }
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.style.cssText =
+            'width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 16px;border:0;text-align:left;cursor:pointer;font-family:inherit;' +
+            (idx === activeIdx ? 'background:#EFF6FB;color:#0671A4;' : 'background:transparent;color:#0F172A;');
+          var lbl = document.createElement('span');
+          lbl.textContent = item.label;
+          lbl.style.cssText = 'font-size:14px;font-weight:500;';
+          var sub = document.createElement('span');
+          sub.textContent = item.subtitle;
+          sub.style.cssText = 'font-size:12px;color:#64748B;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;';
+          btn.appendChild(lbl);
+          btn.appendChild(sub);
+          btn.addEventListener('mouseenter', function () {
+            activeIdx = idx;
+            renderList();
+          });
+          btn.addEventListener('click', function () { navigate(item); });
+          listEl.appendChild(btn);
+        })(i, filtered[i]);
+      }
+    }
+
+    function openPalette() {
+      if (backdrop) return;
+      prevHtmlOverflow = document.documentElement.style.overflow;
+      prevBodyOverflow = document.body.style.overflow;
+      prevBodyPadding = document.body.style.paddingRight;
+      var sbw = window.innerWidth - document.documentElement.clientWidth;
+      document.documentElement.style.overflow = 'hidden';
+      document.body.style.overflow = 'hidden';
+      if (sbw > 0) document.body.style.paddingRight = sbw + 'px';
+
+      backdrop = document.createElement('div');
+      backdrop.setAttribute('role', 'dialog');
+      backdrop.setAttribute('aria-modal', 'true');
+      backdrop.setAttribute('aria-label', 'Command palette');
+      backdrop.style.cssText =
+        'position:fixed;inset:0;z-index:9999;display:flex;align-items:flex-start;justify-content:center;' +
+        'padding:min(12vh,96px) 16px 24px;background:rgba(15,23,42,0.36);backdrop-filter:blur(4px);' +
+        '-webkit-backdrop-filter:blur(4px);overscroll-behavior:contain;touch-action:none;';
+      backdrop.addEventListener('click', function (e) {
+        if (e.target === backdrop) closePalette();
+      });
+      backdrop.addEventListener('wheel', function (e) {
+        if (e.target === backdrop) e.preventDefault();
+      }, { passive: false });
+
+      var panel = document.createElement('div');
+      panel.style.cssText =
+        'width:100%;max-width:560px;background:#FFFFFF;color:#0F172A;border:1px solid #CBD5E1;border-radius:12px;' +
+        'box-shadow:0 24px 64px rgba(15,23,42,0.22),0 2px 8px rgba(15,23,42,0.08);overflow:hidden;' +
+        'font-family:"Poppins",-apple-system,BlinkMacSystemFont,sans-serif;';
+
+      var head = document.createElement('div');
+      head.style.cssText = 'display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #E2E8F0;background:#FAFCFE;';
+      var prompt = document.createElement('span');
+      prompt.textContent = '>_';
+      prompt.style.cssText = 'font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#0671A4;font-weight:600;';
+      input = document.createElement('input');
+      input.type = 'text';
+      input.placeholder = 'Jump to a section or page...';
+      input.style.cssText = 'flex:1;border:0;outline:none;background:transparent;font-size:14px;color:#0F172A;font-family:inherit;';
+      var esc = document.createElement('kbd');
+      esc.textContent = 'ESC';
+      esc.style.cssText = 'font-size:11px;color:#64748B;border:1px solid #CBD5E1;border-radius:4px;padding:1px 6px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;';
+      head.appendChild(prompt);
+      head.appendChild(input);
+      head.appendChild(esc);
+
+      listEl = document.createElement('div');
+      listEl.style.cssText = 'max-height:min(55vh,400px);overflow-y:auto;padding:6px 0;overscroll-behavior:contain;';
+
+      panel.appendChild(head);
+      panel.appendChild(listEl);
+      backdrop.appendChild(panel);
+      document.body.appendChild(backdrop);
+
+      filtered = ITEMS;
+      activeIdx = 0;
+      renderList();
+
+      input.addEventListener('input', function () {
+        var q = input.value.trim().toLowerCase();
+        filtered = !q ? ITEMS : ITEMS.filter(function (it) {
+          return (it.label + ' ' + it.subtitle + ' ' + it.group).toLowerCase().indexOf(q) !== -1;
+        });
+        activeIdx = 0;
+        renderList();
+      });
+
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (filtered.length) { activeIdx = (activeIdx + 1) % filtered.length; renderList(); }
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (filtered.length) { activeIdx = (activeIdx - 1 + filtered.length) % filtered.length; renderList(); }
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (filtered[activeIdx]) navigate(filtered[activeIdx]);
+        }
+      });
+
+      requestAnimationFrame(function () { if (input) input.focus(); });
+    }
+
+    window.addEventListener('keydown', function (e) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        if (backdrop) closePalette();
+        else openPalette();
+      } else if (backdrop && e.key === 'Escape') {
+        e.preventDefault();
+        closePalette();
+      } else if (
+        backdrop &&
+        e.target !== input &&
+        (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'PageUp' || e.key === 'PageDown' || e.key === 'Home' || e.key === 'End' || e.key === ' ')
+      ) {
+        e.preventDefault();
+      }
+    });
   }
 
   if (document.fonts && document.fonts.ready) {

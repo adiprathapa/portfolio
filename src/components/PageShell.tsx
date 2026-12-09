@@ -1,11 +1,24 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { MotionConfig } from 'framer-motion'
 import { Analytics } from '@vercel/analytics/react'
+import { CommandPalette } from './CommandPalette'
 import { Navbar } from './Navbar'
 import { Footer } from './Footer'
 
 /** Layout for pages other than the homepage: shared navbar and footer in cross-page mode. */
 export function PageShell({ children, page = 'projects' }: { children: ReactNode; page?: 'projects' | 'anime' | 'support' | 'arcade' }) {
+  useEffect(() => {
+    const loadDevConsole = () => {
+      void import('../lib/devConsole').then((m) => m.initDevConsole())
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(loadDevConsole, { timeout: 3000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const timer = window.setTimeout(loadDevConsole, 1200)
+    return () => window.clearTimeout(timer)
+  }, [])
+
   return (
     <MotionConfig reducedMotion="user">
       <Analytics />
@@ -20,6 +33,7 @@ export function PageShell({ children, page = 'projects' }: { children: ReactNode
         {children}
       </main>
       <Footer page={page} />
+      <CommandPalette />
     </MotionConfig>
   )
 }

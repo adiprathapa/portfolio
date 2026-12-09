@@ -22,6 +22,7 @@ export function ProjectGridCard({ project, position, source, eager = false, comp
   return (
     <a
       href={href}
+      data-vt-project-card={project.slug}
       aria-label={`${project.title}: ${project.tagline}`}
       className={`group relative block overflow-hidden rounded-xl focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0671A4] ${compact ? 'aspect-[4/3]' : 'aspect-[4/3] md:aspect-[16/11]'}`}
       style={{ backgroundColor: color }}

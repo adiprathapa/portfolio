@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { playCardFlip, playStreak, playWinChime } from '../../lib/arcadeAudio'
+import { clearActiveRunTicket, startArcadeRun } from '../../lib/arcadeScores'
 import { buildDeck, type MemoryCard } from './deck'
 
 const MATCH_REVEAL_MS = 500
@@ -21,6 +23,7 @@ export function useMemoryGame(initialPairs?: number) {
   const [elapsed, setElapsed] = useState(0)
   const gameOver = cards.length > 0 && matched.size === cards.length
   const locked = useRef(false)
+  const streakRef = useRef(0)
   const timers = useRef<ReturnType<typeof setTimeout>[]>([])
 
   const clearTimers = useCallback(() => {
@@ -30,6 +33,7 @@ export function useMemoryGame(initialPairs?: number) {
 
   const deal = useCallback((pairs: number) => {
     clearTimers()
+    clearActiveRunTicket('memory')
     setCards(buildDeck(pairs))
     setFlipped(new Set())
     setMatched(new Set())
@@ -40,6 +44,7 @@ export function useMemoryGame(initialPairs?: number) {
     setStartTime(null)
     setElapsed(0)
     locked.current = false
+    streakRef.current = 0
   }, [clearTimers])
 
   useEffect(() => clearTimers, [clearTimers])
@@ -52,7 +57,11 @@ export function useMemoryGame(initialPairs?: number) {
 
   const flip = useCallback((id: number) => {
     if (locked.current || flipped.has(id) || matched.has(id)) return
-    if (!startTime) setStartTime(Date.now())
+    if (!startTime) {
+      setStartTime(Date.now())
+      void startArcadeRun('memory')
+    }
+    playCardFlip()
 
     const next = [...selected, id]
     setFlipped((prev) => new Set([...prev, id]))
@@ -63,16 +72,22 @@ export function useMemoryGame(initialPairs?: number) {
     locked.current = true
     const [firstId, secondId] = next
     const isMatch = cards.find((c) => c.id === firstId)?.pairIndex === cards.find((c) => c.id === secondId)?.pairIndex
+    const completesBoard = isMatch && matched.size + 2 >= cards.length
 
     const settle = () => {
       if (isMatch) {
+        const nextStreak = streakRef.current + 1
+        streakRef.current = nextStreak
         setMatched((prev) => new Set([...prev, firstId, secondId]))
-        setStreak((s) => {
-          const nextStreak = s + 1
-          setBestStreak((b) => Math.max(b, nextStreak))
-          return nextStreak
-        })
+        setStreak(nextStreak)
+        setBestStreak((b) => Math.max(b, nextStreak))
+        if (completesBoard) {
+          playWinChime()
+        } else {
+          playStreak(nextStreak - 1)
+        }
       } else {
+        streakRef.current = 0
         setStreak(0)
         setFlipped((prev) => {
           const remaining = new Set(prev)

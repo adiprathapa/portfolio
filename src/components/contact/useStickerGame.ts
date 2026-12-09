@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { stickersByRound } from '../../data/stickers'
 import { posthog } from '../../lib/analytics'
-import { recordArcadeScore } from '../../lib/arcadeScores'
+import { clearActiveRunTicket, recordArcadeScore, startArcadeRun } from '../../lib/arcadeScores'
 import { launchThemeConfetti } from '../../lib/themeConfetti'
 import { loadSimWasm, type SimWasm } from '../../lib/simWasm'
 
@@ -64,9 +64,11 @@ export function useStickerGame(isLg: boolean, lidRef: React.RefObject<HTMLDivEle
     setLastClick(null)
     setRoundAccuracy(null)
     setFinished(false)
+    void startArcadeRun('stickers')
   }, [])
 
   const exit = useCallback(() => {
+    clearActiveRunTicket('stickers')
     setActive(false)
     setFinished(false)
   }, [])

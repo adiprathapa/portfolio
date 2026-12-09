@@ -27,7 +27,8 @@ import {
   wordRects,
 } from './platformer/level'
 import { useIsMobile } from '../hooks/useMediaQuery'
-import { recordArcadeScore } from '../lib/arcadeScores'
+import { playStreak, playWinChime } from '../lib/arcadeAudio'
+import { recordArcadeScore, startArcadeRun } from '../lib/arcadeScores'
 import { loadSimWasm, type SimWasm } from '../lib/simWasm'
 import { launchThemeConfetti, THEME_CONFETTI_COLORS } from '../lib/themeConfetti'
 import { COLOR, PRIMARY } from '../lib/theme'
@@ -74,6 +75,145 @@ interface CardStar {
 }
 
 const STAR_BONUS_MS = 500
+const GHOST_STORAGE_KEY = 'adi-portfolio-platformer-pb-ghost-v1'
+const GHOST_SAMPLE_MS = 50 // ~20Hz
+const MAX_GHOST_FRAMES = 1200
+
+interface GhostKeyframe {
+  t: number
+  x: number
+  y: number
+  facing: 1 | -1
+}
+
+interface StoredGhostPayload {
+  v: 1
+  totalMs: number
+  vw: number
+  flagSplits: Record<string, number>
+  frames: string
+}
+
+interface LoadedGhost {
+  totalMs: number
+  vw: number
+  flagSplits: Record<string, number>
+  frames: GhostKeyframe[]
+}
+
+function encodeGhostKeyframes(frames: GhostKeyframe[]): string {
+  const n = Math.min(frames.length, MAX_GHOST_FRAMES)
+  const arr = new Int16Array(n * 3)
+  let prevT = 0
+  let prevX = 0
+  let prevY = 0
+  for (let i = 0; i < n; i++) {
+    const f = frames[i]
+    const tQ = Math.max(prevT, Math.round(f.t))
+    const xQ = Math.round(f.x)
+    const yQ = Math.round(f.y)
+    const dt = Math.min(16383, tQ - prevT)
+    const dx = Math.max(-32768, Math.min(32767, xQ - prevX))
+    const dy = Math.max(-32768, Math.min(32767, yQ - prevY))
+    const base = i * 3
+    arr[base] = (dt << 1) | (f.facing === 1 ? 1 : 0)
+    arr[base + 1] = dx
+    arr[base + 2] = dy
+    prevT = tQ
+    prevX = xQ
+    prevY = yQ
+  }
+  const bytes = new Uint8Array(arr.buffer)
+  let bin = ''
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i])
+  return btoa(bin)
+}
+
+function decodeGhostKeyframes(b64: string): GhostKeyframe[] {
+  const bin = atob(b64)
+  if (bin.length === 0 || bin.length % 6 !== 0) return []
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  const arr = new Int16Array(bytes.buffer)
+  const count = arr.length / 3
+  const out: GhostKeyframe[] = new Array(count)
+  let t = 0
+  let x = 0
+  let y = 0
+  for (let i = 0; i < count; i++) {
+    const base = i * 3
+    const packed = arr[base] & 0xffff
+    const facing: 1 | -1 = (packed & 1) === 1 ? 1 : -1
+    const dt = packed >>> 1
+    t += dt
+    x += arr[base + 1]
+    y += arr[base + 2]
+    out[i] = { t, x, y, facing }
+  }
+  return out
+}
+
+function loadPbGhost(): LoadedGhost | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(GHOST_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<StoredGhostPayload>
+    if (parsed.v !== 1 || typeof parsed.frames !== 'string' || !Number.isFinite(parsed.totalMs)) {
+      return null
+    }
+    const frames = decodeGhostKeyframes(parsed.frames)
+    if (frames.length === 0) return null
+    const flagSplits: Record<string, number> = {}
+    if (parsed.flagSplits && typeof parsed.flagSplits === 'object') {
+      for (const [k, v] of Object.entries(parsed.flagSplits)) {
+        if (typeof v === 'number' && Number.isFinite(v)) flagSplits[k] = v
+      }
+    }
+    return {
+      totalMs: parsed.totalMs as number,
+      vw: typeof parsed.vw === 'number' && parsed.vw > 0 ? parsed.vw : 0,
+      flagSplits,
+      frames,
+    }
+  } catch {
+    return null
+  }
+}
+
+function savePbGhost(
+  totalMs: number,
+  vw: number,
+  flagSplits: Record<string, number>,
+  frames: GhostKeyframe[],
+): LoadedGhost | null {
+  if (typeof window === 'undefined' || frames.length === 0) return null
+  try {
+    const encoded = encodeGhostKeyframes(frames)
+    const payload: StoredGhostPayload = {
+      v: 1,
+      totalMs,
+      vw,
+      flagSplits: { ...flagSplits },
+      frames: encoded,
+    }
+    window.localStorage.setItem(GHOST_STORAGE_KEY, JSON.stringify(payload))
+    return {
+      totalMs,
+      vw,
+      flagSplits: { ...flagSplits },
+      frames: decodeGhostKeyframes(encoded),
+    }
+  } catch {
+    return null
+  }
+}
+
+function formatSplitDelta(deltaMs: number): string {
+  const rounded = Math.round((deltaMs / 1000) * 10) / 10
+  if (rounded === 0) return '0.0s'
+  return `${rounded > 0 ? '+' : ''}${rounded.toFixed(1)}s`
+}
 
 function formatRunClock(ms: number) {
   const sec = Math.max(0, ms) / 1000
@@ -86,15 +226,34 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
   const [starsCollected, setStarsCollected] = useState(0)
   const [liveMs, setLiveMs] = useState(0)
   const [elapsedMs, setElapsedMs] = useState<number | null>(null)
+  const [pbGhost, setPbGhost] = useState<LoadedGhost | null>(() => loadPbGhost())
+  const [lastSplit, setLastSplit] = useState<{ text: string; ahead: boolean } | null>(null)
   const isMobile = useIsMobile()
 
   const phaseRef = useRef<PlatformerPhase>('intro')
   const capooRef = useRef<HTMLDivElement>(null)
+  const ghostCapooRef = useRef<HTMLDivElement>(null)
   const fxCanvasRef = useRef<HTMLCanvasElement>(null)
   const runStartedAtRef = useRef<number>(0)
   const safeUntilRef = useRef<number>(0)
   const starsCountRef = useRef<number>(0)
   const timersRef = useRef<number[]>([])
+  const pbGhostRef = useRef<LoadedGhost | null>(pbGhost)
+  const runKeyframesRef = useRef<GhostKeyframe[]>([])
+  const lastGhostSampleAtRef = useRef<number>(0)
+  const runFlagSplitsRef = useRef<Record<string, number>>({})
+  const ghostCursorRef = useRef<number>(0)
+  const reducedMotionRef = useRef<boolean>(false)
+
+  useEffect(() => { pbGhostRef.current = pbGhost }, [pbGhost])
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
+    reducedMotionRef.current = mq.matches
+    const onChange = (e: MediaQueryListEvent) => { reducedMotionRef.current = e.matches }
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
 
   const clearTimers = useCallback(() => {
     for (const id of timersRef.current) window.clearTimeout(id)
@@ -190,6 +349,46 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     capooRef.current.style.transform =
       `translate3d(${(x.current - CAPOO_W / 2).toFixed(1)}px, ${y.current.toFixed(1)}px, 0) ` +
       `rotate(${moveTilt}deg) scale(${(-facing.current * stretchX).toFixed(3)}, ${stretchY.toFixed(3)})`
+  }, [])
+
+  const drawGhost = useCallback((rawElapsed: number) => {
+    const el = ghostCapooRef.current
+    if (!el) return
+    const ghost = pbGhostRef.current
+    if (!ghost || ghost.frames.length === 0 || phaseRef.current !== 'playing') {
+      el.style.visibility = 'hidden'
+      return
+    }
+    const frames = ghost.frames
+    let cur = ghostCursorRef.current
+    while (cur + 1 < frames.length && frames[cur + 1].t <= rawElapsed) {
+      cur++
+    }
+    ghostCursorRef.current = cur
+    if (cur >= frames.length - 1) {
+      el.style.visibility = 'hidden'
+      return
+    }
+    const a = frames[cur]
+    const b = frames[cur + 1]
+    const span = Math.max(1, b.t - a.t)
+    const alpha = reducedMotionRef.current ? 0 : Math.min(1, Math.max(0, (rawElapsed - a.t) / span))
+    const jumpDist = Math.hypot(b.x - a.x, b.y - a.y)
+    const gx = jumpDist > 220 ? a.x : a.x + (b.x - a.x) * alpha
+    const gy = jumpDist > 220 ? a.y : a.y + (b.y - a.y) * alpha
+    const xOffset = ghost.vw > 0 ? (window.innerWidth - ghost.vw) / 2 : 0
+    el.style.visibility = 'visible'
+    el.style.transform =
+      `translate3d(${(gx + xOffset - CAPOO_W / 2).toFixed(1)}px, ${gy.toFixed(1)}px, 0) ` +
+      `scale(${-a.facing}, 1)`
+  }, [])
+
+  const resetGhostRun = useCallback(() => {
+    runKeyframesRef.current = [{ t: 0, x: x.current, y: y.current, facing: facing.current }]
+    lastGhostSampleAtRef.current = 0
+    runFlagSplitsRef.current = {}
+    ghostCursorRef.current = 0
+    setLastSplit(null)
   }, [])
 
   const placeOnFirstWord = useCallback((slug: string) => {
@@ -331,6 +530,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     setStarsCollected(0)
     setLiveMs(0)
     setElapsedMs(null)
+    setLastSplit(null)
     clearFlags()
 
     y.current = -CAPOO_H * 4
@@ -340,11 +540,13 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     const begin = () => {
       drawCapoo()
       setPhaseSync('starting')
+      void startArcadeRun('platformer')
       schedule(() => {
         placeOnFirstWord(PROJECT_SLUGS[0])
         drawCapoo()
         runStartedAtRef.current = performance.now()
         safeUntilRef.current = performance.now() + 450
+        resetGhostRun()
         initStarsForCard(PROJECT_SLUGS[0])
         setPhaseSync('playing')
         startCardRace(0)
@@ -362,7 +564,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       }
     }
     requestAnimationFrame(() => placeAndStart())
-  }, [clearFlags, clearTimers, drawCapoo, initStarsForCard, placeOnFirstWord, schedule, setPhaseSync, startCardRace])
+  }, [clearFlags, clearTimers, drawCapoo, initStarsForCard, placeOnFirstWord, resetGhostRun, schedule, setPhaseSync, startCardRace])
 
   useEffect(() => { restartRef.current = restart }, [restart])
   useEffect(() => { advanceRef.current = advanceToNextCard }, [advanceToNextCard])
@@ -501,6 +703,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
           star.collected = true
           starsCountRef.current += 1
           setStarsCollected(starsCountRef.current)
+          playStreak(starsCountRef.current)
           THEME_CONFETTI_COLORS.slice(0, 4).forEach((c) => spawnBurst(sx, sy, c, 3))
           spawnPopup(sx, sy - 14, '-0.5s', '#0671A4')
           continue
@@ -624,15 +827,25 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       const words = wordRects(slug).sort((a, b) => a.top - b.top)
 
       if (phaseRef.current !== 'playing') {
+        if (ghostCapooRef.current) ghostCapooRef.current.style.visibility = 'hidden'
         renderFx(dt, t, slug, words)
         raf = requestAnimationFrame(step)
         return
       }
 
+      const rawElapsed = Math.max(0, t - runStartedAtRef.current)
       squash.current *= Math.pow(0.001, dt)
 
       if (teleporting.current) {
         if (placeOnFirstWord(slug)) vy.current = 0
+        if (
+          rawElapsed - lastGhostSampleAtRef.current >= GHOST_SAMPLE_MS &&
+          runKeyframesRef.current.length < MAX_GHOST_FRAMES
+        ) {
+          runKeyframesRef.current.push({ t: rawElapsed, x: x.current, y: y.current, facing: facing.current })
+          lastGhostSampleAtRef.current = rawElapsed
+        }
+        drawGhost(rawElapsed)
         drawCapoo()
         renderFx(dt, t, slug, words)
         raf = requestAnimationFrame(step)
@@ -740,15 +953,45 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
           THEME_CONFETTI_COLORS.slice(0, 5).forEach((c) =>
             spawnBurst((flag.left + flag.right) / 2, (flag.top + flag.bottom) / 2, c, 4),
           )
+          const rawMs = performance.now() - runStartedAtRef.current
+          const splitMs =
+            flag.key === FINAL_PROJECT_SLUG
+              ? Math.max(3000, Math.round(rawMs - starsCountRef.current * STAR_BONUS_MS))
+              : Math.max(0, Math.round(rawMs - starsCountRef.current * STAR_BONUS_MS))
+          runFlagSplitsRef.current[flag.key] = splitMs
+          const pbSplitMs = pbGhostRef.current?.flagSplits[flag.key]
+          if (typeof pbSplitMs === 'number') {
+            const deltaMs = splitMs - pbSplitMs
+            const deltaText = formatSplitDelta(deltaMs)
+            const ahead = deltaMs <= 0
+            setLastSplit({ text: deltaText, ahead })
+            spawnPopup(
+              (flag.left + flag.right) / 2,
+              flag.top - 28,
+              deltaText,
+              ahead ? '#047857' : '#C2410C',
+            )
+          }
           spawnPopup((flag.left + flag.right) / 2, flag.top - 10, 'CARD CLEAR!', '#0671A4')
           if (flag.key === FINAL_PROJECT_SLUG) {
+            playWinChime()
             launchThemeConfetti({ x: (flag.left + flag.right) / 2, y: (flag.top + flag.bottom) / 2 })
-            const rawMs = performance.now() - runStartedAtRef.current
-            const totalMs = Math.max(3000, Math.round(rawMs - starsCountRef.current * STAR_BONUS_MS))
+            const totalMs = splitMs
+            if (runKeyframesRef.current.length < MAX_GHOST_FRAMES) {
+              runKeyframesRef.current.push({ t: rawMs, x: x.current, y: y.current, facing: facing.current })
+            }
+            if (!pbGhostRef.current || totalMs < pbGhostRef.current.totalMs) {
+              const saved = savePbGhost(totalMs, window.innerWidth, runFlagSplitsRef.current, runKeyframesRef.current)
+              if (saved) {
+                pbGhostRef.current = saved
+                setPbGhost(saved)
+              }
+            }
             setElapsedMs(totalMs)
             recordArcadeScore('platformer', totalMs)
             setPhaseSync('won')
           } else {
+            playStreak(reachedFlags.current.size)
             advanceRef.current()
           }
         }
@@ -771,6 +1014,15 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
         setPhaseSync('dead-squish')
       }
 
+      if (
+        rawElapsed - lastGhostSampleAtRef.current >= GHOST_SAMPLE_MS &&
+        runKeyframesRef.current.length < MAX_GHOST_FRAMES
+      ) {
+        runKeyframesRef.current.push({ t: rawElapsed, x: x.current, y: y.current, facing: facing.current })
+        lastGhostSampleAtRef.current = rawElapsed
+      }
+
+      drawGhost(rawElapsed)
       drawCapoo()
       renderFx(dt, t, slug, words)
       raf = requestAnimationFrame(step)
@@ -778,7 +1030,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
 
     raf = requestAnimationFrame(step)
     return () => cancelAnimationFrame(raf)
-  }, [drawCapoo, placeOnFirstWord, setPhaseSync, spawnBurst, spawnPopup, spawnRing])
+  }, [drawCapoo, drawGhost, placeOnFirstWord, setPhaseSync, spawnBurst, spawnPopup, spawnRing])
 
   useEffect(() => {
     if (!import.meta.env.DEV) return
@@ -810,11 +1062,13 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     setLiveMs(0)
     runStartedAtRef.current = performance.now()
     safeUntilRef.current = performance.now() + 450
+    void startArcadeRun('platformer')
+    resetGhostRun()
     initStarsForCard(PROJECT_SLUGS[0])
     setElapsedMs(null)
     setPhaseSync('playing')
     startCardRace(0)
-  }, [drawCapoo, initStarsForCard, placeOnFirstWord, setPhaseSync, startCardRace])
+  }, [drawCapoo, initStarsForCard, placeOnFirstWord, resetGhostRun, setPhaseSync, startCardRace])
 
   const showControls = isMobile && phase !== 'intro'
 
@@ -836,6 +1090,13 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
           >
             <span>Card <strong style={{ color: COLOR.primary }}>{Math.min(flagsReached + 1, PROJECT_SLUGS.length)}/{PROJECT_SLUGS.length}</strong></span>
             <span>Time <strong style={{ color: COLOR.primary }}>{formatRunClock(liveMs)}</strong></span>
+            {lastSplit ? (
+              <span style={{ color: lastSplit.ahead ? '#047857' : '#C2410C', fontWeight: 600 }}>
+                {lastSplit.text}
+              </span>
+            ) : pbGhost ? (
+              <span style={{ color: '#0284C7' }}>PB <strong>{formatRunClock(pbGhost.totalMs)}</strong></span>
+            ) : null}
             <span>★ <strong style={{ color: '#B45309' }}>{starsCollected}</strong></span>
           </div>
 
@@ -886,6 +1147,34 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
           }}
         />
       )}
+
+      <div
+        ref={ghostCapooRef}
+        className="pointer-events-none absolute"
+        aria-hidden="true"
+        style={{
+          top: 0,
+          left: 0,
+          width: CAPOO_W,
+          height: CAPOO_H,
+          willChange: 'transform',
+          visibility: 'hidden',
+          opacity: 0.44,
+        }}
+      >
+        <img
+          src="/capoo-run.webp"
+          alt=""
+          draggable={false}
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'contain',
+            pointerEvents: 'none',
+            filter: 'hue-rotate(10deg) saturate(1.3) brightness(1.12) drop-shadow(0 2px 5px rgba(14, 165, 233, 0.32))',
+          }}
+        />
+      </div>
 
       <div
         ref={capooRef}

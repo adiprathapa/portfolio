@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { isSoundEnabled, playStreak, setSoundEnabled, subscribeSound } from '../../lib/arcadeAudio'
 import { recordArcadeScore } from '../../lib/arcadeScores'
 import { AnimatePresence, motion } from 'framer-motion'
 import { CloseButton } from '../ui/close-button'
@@ -80,6 +81,7 @@ export function MemoryMatch({ onClose, onConveyorGame }: { onClose: () => void; 
   const [conveyorPaused, setConveyorPaused] = useState(false)
   const modalRef = useRef<HTMLDivElement>(null)
   const game = useMemoryGame()
+  const soundEnabled = useSyncExternalStore(subscribeSound, isSoundEnabled, () => false)
   const gridCardSize = useGridCardSize(modalRef, difficulty, game.cards.length, game.gameOver)
 
   const recordedRun = useRef(false)
@@ -154,6 +156,33 @@ export function MemoryMatch({ onClose, onConveyorGame }: { onClose: () => void; 
                 {isConveyor && ` · ${game.matched.size / 2}/${game.cards.length / 2}`}
               </div>
             )}
+            <button
+              type="button"
+              aria-pressed={soundEnabled}
+              aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+              title={soundEnabled ? 'Sound on' : 'Sound off'}
+              onClick={() => {
+                const next = !soundEnabled
+                setSoundEnabled(next)
+                if (next) playStreak(0)
+              }}
+              className="flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0671A4]"
+              style={{ color: soundEnabled ? COLOR.primary : PRIMARY.a50, background: 'transparent' }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = PRIMARY.a10 }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent' }}
+            >
+              <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                {soundEnabled ? (
+                  <>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                  </>
+                ) : (
+                  <path d="M22 9l-6 6M16 9l6 6" />
+                )}
+              </svg>
+            </button>
             <CloseButton aria-label="Close game" onClick={onClose} />
           </div>
         </div>

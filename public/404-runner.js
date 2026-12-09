@@ -1,6 +1,148 @@
 (function () {
   var STORAGE_KEY = 'adi-portfolio-arcade-v1';
   var TOKEN_KEY = 'adi-portfolio-arcade-token-v1';
+  var DAILY_STORAGE_KEY = 'adi-portfolio-404-daily-v1';
+  var SOUND_KEY = 'adi-portfolio-arcade-sound-v1';
+  var PENTATONIC = [0, 2, 4, 7, 9];
+  var audioCtx = null;
+  var noiseBuf = null;
+
+  function getAudioCtx() {
+    try {
+      if (localStorage.getItem(SOUND_KEY) !== '1') return null;
+      if (!audioCtx) {
+        var Ctor = window.AudioContext || window.webkitAudioContext;
+        if (!Ctor) return null;
+        audioCtx = new Ctor();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(function () {});
+      return audioCtx;
+    } catch (e) { return null; }
+  }
+
+  function playWhoosh(speed) {
+    try {
+      var c = getAudioCtx();
+      if (!c) return;
+      if (!noiseBuf || noiseBuf.sampleRate !== c.sampleRate) {
+        noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+        var d = noiseBuf.getChannelData(0);
+        for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      var v = Math.min(1, Math.max(0.05, (Math.abs(speed || 600) - 80) / 1800));
+      var dur = 0.11 + (1 - v) * 0.07;
+      var now = c.currentTime;
+      var src = c.createBufferSource();
+      src.buffer = noiseBuf;
+      var flt = c.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.Q.setValueAtTime(1.6 + v * 1.8, now);
+      flt.frequency.setValueAtTime(260 + v * 460, now);
+      flt.frequency.exponentialRampToValueAtTime(720 + v * 1680, now + dur * 0.35);
+      flt.frequency.exponentialRampToValueAtTime(240 + v * 280, now + dur);
+      var g = c.createGain();
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.06 + v * 0.12, now + 0.018);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(flt);
+      flt.connect(g);
+      g.connect(c.destination);
+      src.start(now);
+      src.stop(now + dur + 0.015);
+    } catch (e) {}
+  }
+
+  function playStreak(step) {
+    try {
+      var c = getAudioCtx();
+      if (!c) return;
+      var idx = Math.min(14, Math.max(0, Math.floor(step || 1)));
+      var semi = PENTATONIC[idx % 5] + Math.floor(idx / 5) * 12;
+      var freq = 523.25 * Math.pow(2, semi / 12);
+      var now = c.currentTime;
+      var osc = c.createOscillator();
+      var g = c.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.13, now + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      osc.connect(g);
+      g.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + 0.235);
+    } catch (e) {}
+  }
+
+  function playWinChime() {
+    try {
+      var c = getAudioCtx();
+      if (!c) return;
+      var now = c.currentTime;
+      var notes = [0, 4, 7, 12];
+      for (var i = 0; i < notes.length; i++) {
+        var t0 = now + i * 0.072;
+        var freq = 523.25 * Math.pow(2, notes[i] / 12);
+        var osc = c.createOscillator();
+        var g = c.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, t0);
+        g.gain.setValueAtTime(0.0001, t0);
+        g.gain.linearRampToValueAtTime(i === 3 ? 0.14 : 0.11, t0 + 0.006);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + (i === 3 ? 0.36 : 0.2));
+        osc.connect(g);
+        g.connect(c.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.38);
+      }
+    } catch (e) {}
+  }
+
+  function getUtcDateKey() {
+    var d = new Date();
+    var y = d.getUTCFullYear();
+    var m = d.getUTCMonth() + 1;
+    var day = d.getUTCDate();
+    return y + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+  }
+
+  function hashSeed(str) {
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function mulberry32(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function readDailyBest(dateKey) {
+    try {
+      var raw = localStorage.getItem(DAILY_STORAGE_KEY);
+      if (!raw) return 0;
+      var parsed = JSON.parse(raw);
+      return parsed && parsed.date === dateKey && typeof parsed.best === 'number' ? parsed.best : 0;
+    } catch (e) { return 0; }
+  }
+
+  function saveDailyBest(dateKey, pts) {
+    if (pts <= 0) return;
+    try {
+      var prev = readDailyBest(dateKey);
+      if (pts > prev) {
+        localStorage.setItem(DAILY_STORAGE_KEY, JSON.stringify({ date: dateKey, best: pts }));
+      }
+    } catch (e) {}
+  }
 
   function getPlayerToken() {
     try {
@@ -32,6 +174,58 @@
   var modalLevel = document.getElementById('modal-level');
   var modalTime = document.getElementById('modal-time');
 
+  var prefersReducedMotion = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var searchParams = new URLSearchParams(window.location.search);
+  var dailyMode = searchParams.get('daily') === '1';
+  var dailyDateKey = getUtcDateKey();
+  var waveRng = Math.random;
+  var dailyBtn = null;
+
+  (function mountDailyToggle() {
+    var exitBtn = document.getElementById('runner-exit');
+    if (!exitBtn || !exitBtn.parentNode) return;
+    var group = document.createElement('div');
+    group.style.display = 'inline-flex';
+    group.style.alignItems = 'center';
+    group.style.gap = '0.5rem';
+    group.style.pointerEvents = 'auto';
+
+    dailyBtn = document.createElement('button');
+    dailyBtn.type = 'button';
+    dailyBtn.id = 'runner-daily-toggle';
+    dailyBtn.className = 'runner-exit';
+    dailyBtn.title = 'Toggle Daily Run (deterministic UTC-date obstacle stream)';
+
+    exitBtn.parentNode.insertBefore(group, exitBtn);
+    group.appendChild(dailyBtn);
+    group.appendChild(exitBtn);
+
+    dailyBtn.addEventListener('click', function () {
+      dailyMode = !dailyMode;
+      syncDailyButton();
+      startRun();
+    });
+  })();
+
+  function syncDailyButton() {
+    if (!dailyBtn) return;
+    dailyDateKey = getUtcDateKey();
+    dailyBtn.setAttribute('aria-pressed', dailyMode ? 'true' : 'false');
+    if (dailyMode) {
+      dailyBtn.textContent = 'Daily · ' + dailyDateKey;
+      dailyBtn.style.background = '#0671A4';
+      dailyBtn.style.color = '#ffffff';
+      dailyBtn.style.borderColor = '#0671A4';
+    } else {
+      dailyBtn.textContent = 'Daily';
+      dailyBtn.style.background = 'rgba(255, 255, 255, 0.85)';
+      dailyBtn.style.color = '#0671A4';
+      dailyBtn.style.borderColor = 'rgba(6, 113, 164, 0.22)';
+    }
+  }
+  syncDailyButton();
+
   var running = false;
   var rafId = null;
   var lane = 1;
@@ -58,6 +252,56 @@
   var sparkTimer = 0;
   var w = 0, h = 0;
   var pointerStartY = null;
+  var activeRunTicket = null;
+  var runTicketSeq = 0;
+  var pendingRunTicket = null;
+
+  function requestRunTicket() {
+    activeRunTicket = null;
+    if (typeof fetch !== 'function') {
+      pendingRunTicket = null;
+      return;
+    }
+    var seq = ++runTicketSeq;
+    var req = fetch('/api/leaderboard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'start',
+        game: 'notfound',
+        token: getPlayerToken(),
+      }),
+    })
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        if (seq !== runTicketSeq) return null;
+        if (
+          data &&
+          data.mode === 'global' &&
+          typeof data.runId === 'string' &&
+          data.runId.length > 0 &&
+          typeof data.seed === 'number' &&
+          typeof data.issuedAt === 'number' &&
+          typeof data.mac === 'string' &&
+          data.mac.length > 0
+        ) {
+          var ticket = {
+            runId: data.runId,
+            seed: data.seed,
+            issuedAt: data.issuedAt,
+            mac: data.mac,
+          };
+          activeRunTicket = ticket;
+          return ticket;
+        }
+        return null;
+      })
+      .catch(function () { return null; })
+      .finally(function () {
+        if (pendingRunTicket === req) pendingRunTicket = null;
+      });
+    pendingRunTicket = req;
+  }
 
   function fmtTime(sec) {
     var m = Math.floor(sec / 60);
@@ -91,6 +335,9 @@
 
   function saveScore(pts, timeStr) {
     if (pts <= 0) return;
+    var ticket = activeRunTicket;
+    var pending = ticket ? null : pendingRunTicket;
+    activeRunTicket = null;
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
       var st = raw ? JSON.parse(raw) : { initials: 'YOU', entries: [], plays: {} };
@@ -111,17 +358,36 @@
         };
         st.entries = (st.entries || []).filter(function (e) { return !(e.game === 'notfound' && e.initials === initials); }).concat(entry);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
-        fetch('/api/leaderboard', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        var submitScore = function (resolvedTicket) {
+          var payload = {
             game: 'notfound',
             initials: initials,
             score: pts,
             meta: timeStr,
             token: getPlayerToken(),
-          }),
-        }).catch(function () {});
+          };
+          if (resolvedTicket) {
+            payload.ticket = resolvedTicket;
+          }
+          fetch('/api/leaderboard', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            keepalive: true,
+          }).catch(function () {});
+        };
+        if (ticket) {
+          submitScore(ticket);
+        } else if (pending) {
+          pending.then(function (resolved) {
+            if (resolved && activeRunTicket && activeRunTicket.runId === resolved.runId) {
+              activeRunTicket = null;
+            }
+            submitScore(resolved);
+          });
+        } else {
+          submitScore(null);
+        }
       } else {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
       }
@@ -209,20 +475,20 @@
     var candidates = [0, 1, 2].filter(function (l) {
       return lv >= 3 ? Math.abs(l - lastSafeLane) <= 1 : true;
     });
-    var safeLane = candidates[Math.floor(Math.random() * candidates.length)];
+    var safeLane = candidates[Math.floor(waveRng() * candidates.length)];
     lastSafeLane = safeLane;
 
     var otherLanes = [0, 1, 2].filter(function (l) { return l !== safeLane; });
     var doubleWallChance = lv === 1 ? 0.0 : lv === 2 ? 0.34 : lv === 3 ? 0.52 : 0.68;
-    var isDoubleWall = Math.random() < doubleWallChance;
+    var isDoubleWall = waveRng() < doubleWallChance;
 
     if (isDoubleWall) {
       for (var d = 0; d < otherLanes.length; d++) {
         items.push({ x: w + 45, lane: otherLanes[d], targetLane: otherLanes[d], kind: '404', speed: speed });
       }
     } else {
-      var hazLane = otherLanes[Math.floor(Math.random() * otherLanes.length)];
-      var canShift = lv >= 3 && Math.random() < (lv === 3 ? 0.32 : 0.48);
+      var hazLane = otherLanes[Math.floor(waveRng() * otherLanes.length)];
+      var canShift = lv >= 3 && waveRng() < (lv === 3 ? 0.32 : 0.48);
       var shiftTarget = hazLane;
       if (canShift) {
         // Shift into the other non-safe lane so safeLane always stays open
@@ -233,7 +499,7 @@
         x: w + 45,
         lane: hazLane,
         targetLane: shiftTarget,
-        shiftAtX: w * (0.56 + Math.random() * 0.16),
+        shiftAtX: w * (0.56 + waveRng() * 0.16),
         shifted: false,
         kind: canShift ? 'bug' : '404',
         speed: speed * (canShift ? 1.05 : 1),
@@ -241,7 +507,7 @@
     }
 
     // Spawn a themed pickup in the safe lane (or offset along the stream)
-    var pickupRoll = Math.random();
+    var pickupRoll = waveRng();
     if (!shield && waveCount % 11 === 0 && pickupRoll < 0.75) {
       items.push({ x: w + 55, lane: safeLane, targetLane: safeLane, kind: 'shield', speed: speed });
     } else if (pickupRoll < 0.18 + lv * 0.03) {
@@ -261,6 +527,7 @@
       hopSquash = 1;
       lane = clamped;
       lanePulse[lane] = 1;
+      playWhoosh(700);
     }
   }
 
@@ -284,17 +551,23 @@
     windLines = [];
     hopSquash = 0;
     sparkTimer = 0;
-    for (var i = 0; i < 14; i++) {
+    syncDailyButton();
+    waveRng = dailyMode
+      ? mulberry32(hashSeed('404-runner-daily:' + dailyDateKey))
+      : Math.random;
+    var windCount = prefersReducedMotion ? 0 : 14;
+    for (var i = 0; i < windCount; i++) {
       windLines.push({ x: Math.random() * w, y: Math.random() * h, len: 36 + Math.random() * 70, spd: 180 + Math.random() * 240 });
     }
     startedAt = performance.now();
     lastT = startedAt;
     spawnTimer = 0.25;
+    requestRunTicket();
     scoreEl.textContent = '0';
     levelEl.textContent = '1';
     comboEl.textContent = 'x1';
     timeEl.textContent = '0:00';
-    bestEl.textContent = String(readLocalBest());
+    bestEl.textContent = String(dailyMode ? readDailyBest(dailyDateKey) : readLocalBest());
     if (capooEl) {
       var startX = Math.max(82, Math.min(220, w * 0.21));
       var capooW = w <= 760 ? 58 : 72;
@@ -317,10 +590,22 @@
     var tStr = fmtTime(elapsedSec);
     var lv = currentLevel(elapsedSec);
     var prevBest = readLocalBest();
+    var prevDailyBest = dailyMode ? readDailyBest(dailyDateKey) : 0;
     saveScore(score, tStr);
-    bestEl.textContent = String(Math.max(score, prevBest));
-    modalTitle.textContent = score > prevBest && score > 0 ? 'New Personal Best!' : 'Run Complete';
-    modalSub.textContent = 'Capoo survived ' + tStr + ' through Level ' + lv + '.';
+    if (dailyMode) {
+      saveDailyBest(dailyDateKey, score);
+      bestEl.textContent = String(Math.max(score, prevDailyBest));
+      var isDailyBest = score > prevDailyBest && score > 0;
+      if (isDailyBest) playWinChime();
+      modalTitle.textContent = isDailyBest ? 'New Daily Best!' : 'Daily Run Complete';
+      modalSub.textContent = 'Daily ' + dailyDateKey + ' · Capoo survived ' + tStr + ' through Level ' + lv + '.';
+    } else {
+      bestEl.textContent = String(Math.max(score, prevBest));
+      var isPersonalBest = score > prevBest && score > 0;
+      if (isPersonalBest) playWinChime();
+      modalTitle.textContent = isPersonalBest ? 'New Personal Best!' : 'Run Complete';
+      modalSub.textContent = 'Capoo survived ' + tStr + ' through Level ' + lv + '.';
+    }
     modalScore.textContent = String(score);
     modalLevel.textContent = String(lv);
     modalTime.textContent = tStr;
@@ -568,12 +853,14 @@
           score += gained;
           scoreEl.textContent = String(score);
           comboEl.textContent = 'x' + mult;
+          playStreak(combo);
           burst(it.x, iy, it.kind === 'coffee' ? '#38BDF8' : '#0671A4', it.kind === 'coffee' ? 14 : 9);
           addPopup(it.x, iy - 16, '+' + gained, it.kind === 'coffee' ? '#B45309' : '#0671A4');
           items.splice(i, 1);
           continue;
         } else if (it.kind === 'shield') {
           shield = true;
+          playStreak(combo + 2);
           burst(it.x, iy, '#1A9FD4', 16);
           addPopup(it.x, iy - 16, 'SHIELD!', '#0671A4');
           items.splice(i, 1);
@@ -652,7 +939,7 @@
     // Render frame
     ctx.clearRect(0, 0, w, h);
     ctx.save();
-    if (shakeMag > 0.2) {
+    if (!prefersReducedMotion && shakeMag > 0.2) {
       ctx.translate((Math.random() - 0.5) * shakeMag, (Math.random() - 0.5) * shakeMag);
     }
 
@@ -831,6 +1118,13 @@
   window.addEventListener('keydown', function (e) {
     if (!overlay.classList.contains('open')) return;
     if (e.key === 'Escape') { closeRunner(); return; }
+    if (e.key === 'd' || e.key === 'D') {
+      e.preventDefault();
+      dailyMode = !dailyMode;
+      syncDailyButton();
+      startRun();
+      return;
+    }
     if (!running && (e.key === ' ' || e.key === 'Enter')) {
       e.preventDefault();
       startRun();
@@ -874,12 +1168,12 @@
       if (rafId) cancelAnimationFrame(rafId);
       rafId = 0;
     } else if (!document.hidden && running && !rafId) {
-      lastTs = performance.now();
+      lastT = performance.now();
       rafId = requestAnimationFrame(loop);
     }
   });
 
-  if (new URLSearchParams(window.location.search).get('play') === '1') {
+  if (searchParams.get('play') === '1') {
     openRunner();
   }
 })();

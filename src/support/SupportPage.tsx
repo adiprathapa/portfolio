@@ -10,6 +10,7 @@ import {
 import { ArrowIcon } from '../components/ui/icons'
 import { SITE } from '../data/site'
 import { posthog } from '../lib/analytics'
+import { playBubble } from '../lib/arcadeAudio'
 import { loadSimWasm, type SimWasm } from '../lib/simWasm'
 import { COLOR, PRIMARY, SHADOW, TEXT } from '../lib/theme'
 
@@ -52,6 +53,13 @@ const CUP_COUNTS = [1, 3, 5] as const
 const COLS = 36
 const LEFT_X = 68
 const RIGHT_X = 224
+const SPAN_X = RIGHT_X - LEFT_X
+const SWE_DX = SPAN_X / (COLS - 1)
+const SWE_GRAVITY = 140
+const SWE_BASE_DEPTH = 72
+const SWE_MIN_DEPTH = 14
+const SWE_MAX_DEPTH = 130
+const LIQUID_DRAG_RATE = 1.65
 const BOTTOM_Y = 286
 const MAX_DROPS = 14
 const FOAM_SPECKS = [0.16, 0.28, 0.41, 0.54, 0.67, 0.79, 0.88]
@@ -65,7 +73,12 @@ interface Drop {
   r: number
 }
 
-function buildWavePath(xs: ArrayLike<number>, ys: ArrayLike<number>, closeBottom: boolean, foamThickness = 0): string {
+function buildWavePath(
+  xs: ArrayLike<number>,
+  ys: ArrayLike<number>,
+  closeBottom: boolean,
+  foamThickness: number | ArrayLike<number> = 0,
+): string {
   const n = xs.length
   let d = `M ${xs[0].toFixed(1)} ${ys[0].toFixed(1)}`
   for (let i = 0; i < n - 1; i++) {
@@ -79,14 +92,15 @@ function buildWavePath(xs: ArrayLike<number>, ys: ArrayLike<number>, closeBottom
     return `${d} L ${RIGHT_X} ${BOTTOM_Y} L ${LEFT_X} ${BOTTOM_Y} Z`
   }
 
-  // Closed ribbon following the exact wave contour for the crema / matcha foam crest.
-  d += ` L ${xs[n - 1].toFixed(1)} ${(ys[n - 1] + foamThickness).toFixed(1)}`
+  // Closed ribbon following the exact wave contour with curvature-driven crema / matcha foam thickness.
+  const ft = (idx: number) => (typeof foamThickness === 'number' ? foamThickness : foamThickness[idx])
+  d += ` L ${xs[n - 1].toFixed(1)} ${(ys[n - 1] + ft(n - 1)).toFixed(1)}`
   for (let i = n - 1; i > 0; i--) {
     const mx = (xs[i] + xs[i - 1]) * 0.5
-    const my = (ys[i] + ys[i - 1]) * 0.5 + foamThickness
-    d += ` Q ${xs[i].toFixed(1)} ${(ys[i] + foamThickness).toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`
+    const my = (ys[i] + ft(i) + ys[i - 1] + ft(i - 1)) * 0.5
+    d += ` Q ${xs[i].toFixed(1)} ${(ys[i] + ft(i)).toFixed(1)} ${mx.toFixed(1)} ${my.toFixed(1)}`
   }
-  d += ` L ${xs[0].toFixed(1)} ${(ys[0] + foamThickness).toFixed(1)} Z`
+  d += ` L ${xs[0].toFixed(1)} ${(ys[0] + ft(0)).toFixed(1)} Z`
   return d
 }
 
@@ -120,25 +134,27 @@ function InteractiveCup({
   const fillRatio = cups === 1 ? 0.52 : cups === 3 ? 0.72 : 0.87
   const targetSurfaceY = 266 - fillRatio * 136
 
-  // Mutable physics state stored in refs for 60fps simulation with zero React re-renders.
+  // Mutable physics state stored in refs for 60/120fps simulation with zero React re-renders.
   const simRef = useRef({
     baseY: targetSurfaceY,
     targetY: targetSurfaceY,
-    h: new Float32Array(COLS),
-    v: new Float32Array(COLS) as Float32Array<ArrayBufferLike>,
+    h: new Float32Array(COLS).fill(SWE_BASE_DEPTH),
+    v: new Float32Array(COLS) as Float32Array<ArrayBufferLike>, // SWE discharge Q = h * u
     backH: new Float32Array(COLS),
+    foamThick: new Float32Array(COLS).fill(7.2),
     pointer: { active: false, x: 146, y: 180, vx: 0, vy: 0 },
     drops: Array.from({ length: MAX_DROPS }, (): Drop => ({
       active: false, x: 146, y: 180, vx: 0, vy: 0, r: 3,
     })),
     speckOffset: new Float32Array(FOAM_SPECKS.length),
-    tiltSlope: 0,
-    targetTiltSlope: 0,
+    tiltTan: 0,
+    targetTiltTan: 0,
     gx: 0,
     gy: 1,
     lastTilt: null as number | null,
     lastPitch: null as number | null,
   })
+  const wasmRef = useRef<SimWasm | null>(null)
   const orientationHandlerRef = useRef<((e: DeviceOrientationEvent) => void) | null>(null)
 
   const bindDeviceOrientation = () => {
@@ -164,21 +180,23 @@ function InteractiveCup({
         pitchDeg = -gamma
       }
 
-      const tiltRad = (Math.max(-75, Math.min(75, tiltDeg)) * Math.PI) / 180
+      const tiltRad = (Math.max(-42, Math.min(42, tiltDeg)) * Math.PI) / 180
       sim.gx = Math.sin(tiltRad)
       sim.gy = Math.cos(tiltRad)
-      // Exaggerated free-surface slope perpendicular to gravity (applied as restH = -t * tiltSlope in SVG +y-down).
-      sim.targetTiltSlope = sim.gx * 76
+      // Bed-tilt tangent in -g*h*tan(theta): negative tiltRad drives liquid toward the lowered right wall.
+      sim.targetTiltTan = Math.max(-0.75, Math.min(0.75, -Math.tan(tiltRad)))
 
-      // Angular velocity from quick wrist tilts excites sloshing waves toward the lowered wall.
+      // Angular velocity from quick wrist tilts excites mass-conserving sloshing momentum toward the lowered wall.
       if (sim.lastTilt !== null) {
         const dTilt = Math.max(-18, Math.min(18, tiltDeg - sim.lastTilt))
         const dPitch = sim.lastPitch !== null ? Math.max(-18, Math.min(18, pitchDeg - sim.lastPitch)) : 0
         if (Math.abs(dTilt) > 0.5 || Math.abs(dPitch) > 0.8) {
-          for (let i = 0; i < COLS; i++) {
-            const t = i / (COLS - 1) - 0.5
-            sim.v[i] += -t * dTilt * 0.55 + Math.sin(i * 0.4) * dPitch * 0.14
+          for (let i = 1; i < COLS - 1; i++) {
+            const bell = Math.sin((i / (COLS - 1)) * Math.PI)
+            sim.v[i] += bell * dTilt * 45 + Math.sin(i * 0.4) * dPitch * 12
           }
+          sim.v[0] = 0
+          sim.v[COLS - 1] = 0
         }
       }
       sim.lastTilt = tiltDeg
@@ -212,19 +230,23 @@ function InteractiveCup({
     const delta = sim.targetY - targetSurfaceY
     sim.targetY = targetSurfaceY
     if (Math.abs(delta) > 1) {
-      for (let i = 0; i < COLS; i++) {
+      for (let i = 1; i < COLS - 1; i++) {
         const t = i / (COLS - 1)
-        sim.v[i] += Math.sin(t * Math.PI) * (delta > 0 ? -3.4 : 2.6)
+        sim.v[i] += Math.sin(t * Math.PI * 2) * (delta > 0 ? 180 : -150)
       }
+      sim.v[0] = 0
+      sim.v[COLS - 1] = 0
     }
   }, [targetSurfaceY])
 
   useEffect(() => {
     const sim = simRef.current
-    // Swirl ripple when switching coffee <-> matcha.
-    for (let i = 0; i < COLS; i++) {
-      sim.v[i] += Math.sin((i / (COLS - 1)) * Math.PI * 2) * 2.4
+    // Swirl ripple when switching coffee <-> matcha (pure momentum injection, zero mass change).
+    for (let i = 1; i < COLS - 1; i++) {
+      sim.v[i] += Math.sin((i / (COLS - 1)) * Math.PI) * 240
     }
+    sim.v[0] = 0
+    sim.v[COLS - 1] = 0
   }, [drink])
 
   useEffect(() => {
@@ -250,19 +272,23 @@ function InteractiveCup({
 
     let raf = 0
     let tick = 0
+    let prevNow = performance.now()
     let lastScrollY = window.scrollY
     let wasmSim: SimWasm | null = null
     let cancelled = false
-    const leftD = new Float32Array(COLS)
-    const rightD = new Float32Array(COLS)
+    const hNext = new Float32Array(COLS)
+    const qNext = new Float32Array(COLS)
+    const fluxH = new Float32Array(COLS + 1)
+    const fluxQ = new Float32Array(COLS + 1)
 
     void loadSimWasm().then((mod) => {
       if (cancelled || !mod) return
       mod.liquidReset()
-      // Sync any initial velocities into WASM linear memory so all impulses write directly to Rust.
+      // Sync any initial discharge momentum into WASM linear memory so all impulses write directly to Rust.
       mod.v.set(simRef.current.v)
       simRef.current.v = mod.v
       wasmSim = mod
+      wasmRef.current = mod
     })
 
     const onWindowScroll = () => {
@@ -276,117 +302,132 @@ function InteractiveCup({
       }
       const sim = simRef.current
       const clamped = Math.max(-24, Math.min(24, dy))
-      for (let i = 0; i < COLS; i++) {
-        const t = i / (COLS - 1) - 0.5
-        const bell = Math.cos(t * Math.PI)
-        sim.v[i] += clamped * 0.14 * (bell - 0.64) - t * clamped * 0.22
+      for (let i = 1; i < COLS - 1; i++) {
+        const bell = Math.sin((i / (COLS - 1)) * Math.PI)
+        sim.v[i] += clamped * 38 * bell
       }
+      sim.v[0] = 0
+      sim.v[COLS - 1] = 0
     }
     window.addEventListener('scroll', onWindowScroll, { passive: true })
 
-    const step = () => {
-      tick += 0.045
+    const step = (now: number) => {
+      const dt = Math.max(0.001, Math.min(0.05, (now - prevNow) / 1000))
+      prevNow = now
+      tick += dt * 2.7
       const sim = simRef.current
-      const { h, v, backH, pointer, drops, speckOffset } = sim
+      const { h, v, backH, foamThick, pointer, drops, speckOffset } = sim
 
-      // Ease overall liquid level and gravity tilt smoothly.
-      sim.baseY += (sim.targetY - sim.baseY) * 0.09
-      sim.tiltSlope += (sim.targetTiltSlope - sim.tiltSlope) * 0.14
+      // dt-invariant easing of liquid level and gravity tilt.
+      const baseAlpha = 1 - Math.exp(-5.6 * dt)
+      const tiltAlpha = 1 - Math.exp(-9.0 * dt)
+      const ptrDecay = Math.exp(-12.0 * dt)
+      sim.baseY += (sim.targetY - sim.baseY) * baseAlpha
+      sim.tiltTan += (sim.targetTiltTan - sim.tiltTan) * tiltAlpha
 
       let activeFrontYs: ArrayLike<number> = frontYs
       let activeBackYs: ArrayLike<number> = backYs
+      let activeFoam: ArrayLike<number> = foamThick
 
       if (wasmSim) {
         wasmSim.liquidStep(
           tick,
+          dt,
           sim.baseY,
-          sim.tiltSlope,
+          sim.tiltTan,
           pointer.active ? 1 : 0,
           pointer.x,
           pointer.y,
           pointer.vx,
         )
         if (pointer.active) {
-          pointer.vx *= 0.82
-          pointer.vy *= 0.82
+          pointer.vx *= ptrDecay
+          pointer.vy *= ptrDecay
         }
         activeFrontYs = wasmSim.frontYs
         activeBackYs = wasmSim.backYs
+        activeFoam = wasmSim.foamThick
       } else {
-        // Subtle living ambient micro-swell.
-        const ambientEdge = Math.sin(tick * 1.15) * 0.08
-        v[0] += ambientEdge
-        v[COLS - 1] -= ambientEdge * 0.8
+        // Conservative 1D finite-volume Saint-Venant SWE fallback (mirrors rust/sim/src/lib.rs).
+        const ambient = Math.sin(tick * 1.15) * 42 * dt
+        v[2] += ambient
+        v[COLS - 3] += ambient * 0.7
 
-        // Cursor repulsion field: liquid parts & ducks away from the cursor, plus horizontal wake!
         if (pointer.active) {
-          const px = pointer.x
-          const py = pointer.y
-          const surfaceDistY = Math.abs(py - sim.baseY)
+          const surfaceDistY = Math.abs(pointer.y - sim.baseY)
           const verticalReach = Math.max(0, 1 - surfaceDistY / 115)
-
           if (verticalReach > 0) {
-            for (let i = 0; i < COLS; i++) {
-              const dx = xs[i] - px
-              const distSq = dx * dx
-              const sigma = 26
-              const core = Math.exp(-distSq / (2 * sigma * sigma))
-              const rim = Math.exp(-Math.pow(Math.abs(dx) - 34, 2) / (2 * 16 * 16))
-              const repelDown = core * 3.8 * verticalReach
-              const rimLift = -rim * 0.85 * verticalReach
-              const wake = core * Math.max(-3.5, Math.min(3.5, pointer.vx * 0.14)) * (dx >= 0 ? -1 : 1)
-              v[i] += repelDown + rimLift + wake
+            const wakeV = Math.max(-480, Math.min(480, pointer.vx * 22))
+            for (let i = 1; i < COLS - 1; i++) {
+              const dx = xs[i] - pointer.x
+              const core = Math.exp(-(dx * dx) / (2 * 24 * 24))
+              const dipole = (dx / 24) * core * 1450 * verticalReach
+              const wake = core * wakeV * verticalReach * 14
+              v[i] += (dipole + wake) * dt
             }
           }
-          pointer.vx *= 0.82
-          pointer.vy *= 0.82
+          pointer.vx *= ptrDecay
+          pointer.vy *= ptrDecay
         }
 
-        // 1D coupled spring-mass surface integration.
-        const stiffness = 0.028
-        const damping = 0.945
-        for (let i = 0; i < COLS; i++) {
-          const restH = -(i / (COLS - 1) - 0.5) * sim.tiltSlope
-          const force = -stiffness * (h[i] - restH)
-          v[i] = (v[i] + force) * damping
-          h[i] += v[i]
-          if (h[i] > 58) { h[i] = 58; v[i] *= -0.3 }
-          if (h[i] < -54) { h[i] = -54; v[i] *= -0.3 }
-        }
+        const substeps = Math.min(14, Math.floor(dt * 250) + 1)
+        const subDt = dt / substeps
+        const dtOverDx = subDt / SWE_DX
+        const dampFactor = Math.exp(-LIQUID_DRAG_RATE * subDt)
+        const srcCoeff = -subDt * SWE_GRAVITY * Math.max(-0.75, Math.min(0.75, sim.tiltTan))
 
-        // Neighbor wave propagation (4 sub-passes).
-        const spread = 0.24
-        for (let pass = 0; pass < 4; pass++) {
+        for (let s = 0; s < substeps; s++) {
+          fluxH[0] = 0
+          fluxQ[0] = 0.5 * SWE_GRAVITY * h[0] * h[0]
+          for (let i = 0; i < COLS - 1; i++) {
+            const hl = h[i]
+            const ql = v[i]
+            const hr = h[i + 1]
+            const qr = v[i + 1]
+            const ul = ql / hl
+            const ur = qr / hr
+            const smax = Math.max(Math.abs(ul) + Math.sqrt(SWE_GRAVITY * hl), Math.abs(ur) + Math.sqrt(SWE_GRAVITY * hr))
+            const fql = ql * ul + 0.5 * SWE_GRAVITY * hl * hl
+            const fqr = qr * ur + 0.5 * SWE_GRAVITY * hr * hr
+            fluxH[i + 1] = 0.5 * (ql + qr) - 0.5 * smax * (hr - hl)
+            fluxQ[i + 1] = 0.5 * (fql + fqr) - 0.5 * smax * (qr - ql)
+          }
+          fluxH[COLS] = 0
+          fluxQ[COLS] = 0.5 * SWE_GRAVITY * h[COLS - 1] * h[COLS - 1]
+
           for (let i = 0; i < COLS; i++) {
-            if (i > 0) {
-              leftD[i] = spread * (h[i] - h[i - 1])
-              v[i - 1] += leftD[i]
-            }
-            if (i < COLS - 1) {
-              rightD[i] = spread * (h[i] - h[i + 1])
-              v[i + 1] += rightD[i]
-            }
+            hNext[i] = Math.max(SWE_MIN_DEPTH, Math.min(SWE_MAX_DEPTH, h[i] - dtOverDx * (fluxH[i + 1] - fluxH[i])))
+            qNext[i] = (v[i] - dtOverDx * (fluxQ[i + 1] - fluxQ[i]) + srcCoeff * h[i]) * dampFactor
           }
+          qNext[0] = 0
+          qNext[COLS - 1] = 0
           for (let i = 0; i < COLS; i++) {
-            if (i > 0) h[i - 1] += leftD[i] * 0.5
-            if (i < COLS - 1) h[i + 1] += rightD[i] * 0.5
+            h[i] = hNext[i]
+            v[i] = qNext[i]
           }
         }
 
-        // Lagged back-wave layer for 3D liquid depth.
+        const backAlpha = 1 - Math.exp(-8.5 * dt)
+        const foamAlpha = 1 - Math.exp(-6.5 * dt)
         for (let i = 0; i < COLS; i++) {
-          const mirror = h[COLS - 1 - i] * 0.45 + h[i] * 0.25 + Math.sin(tick * 1.4 + i * 0.35) * 2.2
-          backH[i] += (mirror - backH[i]) * 0.14
-          frontYs[i] = sim.baseY + h[i]
+          const eta = SWE_BASE_DEPTH - h[i]
+          const etaMirror = SWE_BASE_DEPTH - h[COLS - 1 - i]
+          const mirror = etaMirror * 0.45 + eta * 0.25 + Math.sin(tick * 1.4 + i * 0.35) * 2.0
+          backH[i] += (mirror - backH[i]) * backAlpha
+          frontYs[i] = sim.baseY + eta
           backYs[i] = sim.baseY + 4 + backH[i]
+          const curv = i > 0 && i < COLS - 1 ? h[i - 1] - 2 * h[i] + h[i + 1] : 0
+          const targetFoam = Math.max(5.4, Math.min(10.6, 7.2 + Math.abs(curv) * 0.55 - curv * 0.18))
+          foamThick[i] += (targetFoam - foamThick[i]) * foamAlpha
         }
       }
 
       frontPathRef.current?.setAttribute('d', buildWavePath(xs, activeFrontYs, true))
-      foamPathRef.current?.setAttribute('d', buildWavePath(xs, activeFrontYs, false, 7.5))
+      foamPathRef.current?.setAttribute('d', buildWavePath(xs, activeFrontYs, false, activeFoam))
       backPathRef.current?.setAttribute('d', buildWavePath(xs, activeBackYs, true))
 
       // Update floating foam specks riding the wave + repelled by cursor.
+      const speckDamp = Math.exp(-4.3 * dt)
       for (let s = 0; s < FOAM_SPECKS.length; s++) {
         const el = speckRefs.current[s]
         if (!el) continue
@@ -394,19 +435,20 @@ function InteractiveCup({
         if (pointer.active) {
           const dx = homeX + speckOffset[s] - pointer.x
           if (Math.abs(dx) < 42) {
-            speckOffset[s] += (dx >= 0 ? 1 : -1) * (42 - Math.abs(dx)) * 0.08
+            speckOffset[s] += (dx >= 0 ? 1 : -1) * (42 - Math.abs(dx)) * 4.8 * dt
           }
         }
-        speckOffset[s] *= 0.93
+        speckOffset[s] *= speckDamp
         const sx = Math.max(LEFT_X + 12, Math.min(RIGHT_X - 12, homeX + speckOffset[s]))
         const colF = ((sx - LEFT_X) / (RIGHT_X - LEFT_X)) * (COLS - 1)
         const c0 = Math.max(0, Math.min(COLS - 1, Math.floor(colF)))
-        const sy = activeFrontYs[c0] + 4 + Math.sin(tick * 2 + s) * 1.2
+        const sy = activeFrontYs[c0] + activeFoam[c0] * 0.55 + Math.sin(tick * 2 + s) * 1.1
         el.setAttribute('cx', sx.toFixed(1))
         el.setAttribute('cy', sy.toFixed(1))
       }
 
-      // Update gravity-simulated splash droplets; landing creates secondary surface ripples!
+      // Update gravity-simulated splash droplets; landing creates secondary SWE ripples!
+      const dtScale = dt * 60
       for (let d = 0; d < MAX_DROPS; d++) {
         const drop = drops[d]
         const el = dropRefs.current[d]
@@ -415,19 +457,23 @@ function InteractiveCup({
           el.setAttribute('opacity', '0')
           continue
         }
-        drop.vx += sim.gx * 0.22
-        drop.vy += Math.max(0.12, sim.gy * 0.28)
-        drop.x += drop.vx
-        drop.y += drop.vy
+        drop.vx += sim.gx * 0.22 * dtScale
+        drop.vy += Math.max(0.12, sim.gy * 0.28) * dtScale
+        drop.x += drop.vx * dtScale
+        drop.y += drop.vy * dtScale
         if (drop.x < LEFT_X + 10) { drop.x = LEFT_X + 10; drop.vx *= -0.6 }
         if (drop.x > RIGHT_X - 10) { drop.x = RIGHT_X - 10; drop.vx *= -0.6 }
 
         const colIdx = Math.max(0, Math.min(COLS - 1, Math.round(((drop.x - LEFT_X) / (RIGHT_X - LEFT_X)) * (COLS - 1))))
         if (drop.vy > 0 && drop.y >= activeFrontYs[colIdx] + 2) {
           drop.active = false
-          v[colIdx] += Math.min(6, drop.vy * 0.75)
-          if (colIdx > 0) v[colIdx - 1] += drop.vy * 0.35
-          if (colIdx < COLS - 1) v[colIdx + 1] += drop.vy * 0.35
+          playBubble(drop.r * 4)
+          if (wasmSim) {
+            wasmSim.liquidImpulse(colIdx, Math.min(4.5, drop.vy * 0.45), 2.2)
+          } else {
+            if (colIdx > 1) v[colIdx - 1] -= Math.min(260, drop.vy * 42)
+            if (colIdx < COLS - 2) v[colIdx + 1] += Math.min(260, drop.vy * 42)
+          }
           el.setAttribute('opacity', '0')
         } else {
           el.setAttribute('cx', drop.x.toFixed(1))
@@ -445,6 +491,7 @@ function InteractiveCup({
         cancelAnimationFrame(raf)
         raf = 0
       } else if (!raf) {
+        prevNow = performance.now()
         raf = requestAnimationFrame(step)
       }
     }
@@ -453,6 +500,7 @@ function InteractiveCup({
     raf = requestAnimationFrame(step)
     return () => {
       cancelled = true
+      wasmRef.current = null
       cancelAnimationFrame(raf)
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('scroll', onWindowScroll)
@@ -512,15 +560,23 @@ function InteractiveCup({
       const sim = simRef.current
       const clampedX = Math.max(LEFT_X + 14, Math.min(RIGHT_X - 14, pt.x))
       const centerCol = Math.round(((clampedX - LEFT_X) / (RIGHT_X - LEFT_X)) * (COLS - 1))
+      playBubble(14)
 
-      // Shockwave crater at click point + upward collar around it.
-      for (let i = 0; i < COLS; i++) {
-        const dist = Math.abs(i - centerCol)
-        if (dist <= 3) sim.v[i] += (4 - dist) * 5.2
-        else if (dist <= 7) sim.v[i] -= (8 - dist) * 1.9
+      // Mass-conserving dipole momentum shockwave at click point.
+      if (wasmRef.current) {
+        wasmRef.current.liquidImpulse(centerCol, 8.5, 3.6)
+      } else {
+        for (let i = 1; i < COLS - 1; i++) {
+          const d = i - centerCol
+          const env = Math.exp(-(d * d) / (2 * 3.6 * 3.6))
+          sim.v[i] += 8.5 * 120 * ((d / 3.6) * env + 0.15 * (d >= 0 ? 1 : -1) * env)
+        }
+        sim.v[0] = 0
+        sim.v[COLS - 1] = 0
       }
 
       // Launch physics-simulated splash droplets from the impact spot.
+      const surfaceY = wasmRef.current ? wasmRef.current.frontYs[centerCol] : sim.baseY + (SWE_BASE_DEPTH - sim.h[centerCol])
       let spawned = 0
       for (let d = 0; d < MAX_DROPS && spawned < 8; d++) {
         const drop = sim.drops[d]
@@ -528,7 +584,7 @@ function InteractiveCup({
         const spreadAngle = (spawned / 7 - 0.5) * 2.1 + (Math.random() - 0.5) * 0.35
         drop.active = true
         drop.x = clampedX + (Math.random() - 0.5) * 16
-        drop.y = sim.baseY + sim.h[centerCol] - 2
+        drop.y = surfaceY - 2
         drop.vx = spreadAngle * (2.2 + Math.random() * 1.8)
         drop.vy = -(4.6 + Math.random() * 3.4)
         drop.r = 2.2 + Math.random() * 2.4
@@ -640,7 +696,7 @@ function InteractiveCup({
             strokeWidth="2"
           />
 
-          {/* Coupled spring-column wave liquid inside the mug */}
+          {/* Mass-conserving 1D Saint-Venant shallow-water liquid inside the mug */}
           <g clipPath="url(#cup-interior)">
             <motion.path
               ref={backPathRef}

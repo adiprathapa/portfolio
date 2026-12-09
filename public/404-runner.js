@@ -1,6 +1,53 @@
 (function () {
   var STORAGE_KEY = 'adi-portfolio-arcade-v1';
   var TOKEN_KEY = 'adi-portfolio-arcade-token-v1';
+  var DAILY_STORAGE_KEY = 'adi-portfolio-404-daily-v1';
+
+  function getUtcDateKey() {
+    var d = new Date();
+    var y = d.getUTCFullYear();
+    var m = d.getUTCMonth() + 1;
+    var day = d.getUTCDate();
+    return y + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+  }
+
+  function hashSeed(str) {
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function mulberry32(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function readDailyBest(dateKey) {
+    try {
+      var raw = localStorage.getItem(DAILY_STORAGE_KEY);
+      if (!raw) return 0;
+      var parsed = JSON.parse(raw);
+      return parsed && parsed.date === dateKey && typeof parsed.best === 'number' ? parsed.best : 0;
+    } catch (e) { return 0; }
+  }
+
+  function saveDailyBest(dateKey, pts) {
+    if (pts <= 0) return;
+    try {
+      var prev = readDailyBest(dateKey);
+      if (pts > prev) {
+        localStorage.setItem(DAILY_STORAGE_KEY, JSON.stringify({ date: dateKey, best: pts }));
+      }
+    } catch (e) {}
+  }
 
   function getPlayerToken() {
     try {
@@ -31,6 +78,58 @@
   var modalScore = document.getElementById('modal-score');
   var modalLevel = document.getElementById('modal-level');
   var modalTime = document.getElementById('modal-time');
+
+  var prefersReducedMotion = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var searchParams = new URLSearchParams(window.location.search);
+  var dailyMode = searchParams.get('daily') === '1';
+  var dailyDateKey = getUtcDateKey();
+  var waveRng = Math.random;
+  var dailyBtn = null;
+
+  (function mountDailyToggle() {
+    var exitBtn = document.getElementById('runner-exit');
+    if (!exitBtn || !exitBtn.parentNode) return;
+    var group = document.createElement('div');
+    group.style.display = 'inline-flex';
+    group.style.alignItems = 'center';
+    group.style.gap = '0.5rem';
+    group.style.pointerEvents = 'auto';
+
+    dailyBtn = document.createElement('button');
+    dailyBtn.type = 'button';
+    dailyBtn.id = 'runner-daily-toggle';
+    dailyBtn.className = 'runner-exit';
+    dailyBtn.title = 'Toggle Daily Run (deterministic UTC-date obstacle stream)';
+
+    exitBtn.parentNode.insertBefore(group, exitBtn);
+    group.appendChild(dailyBtn);
+    group.appendChild(exitBtn);
+
+    dailyBtn.addEventListener('click', function () {
+      dailyMode = !dailyMode;
+      syncDailyButton();
+      startRun();
+    });
+  })();
+
+  function syncDailyButton() {
+    if (!dailyBtn) return;
+    dailyDateKey = getUtcDateKey();
+    dailyBtn.setAttribute('aria-pressed', dailyMode ? 'true' : 'false');
+    if (dailyMode) {
+      dailyBtn.textContent = 'Daily · ' + dailyDateKey;
+      dailyBtn.style.background = '#0671A4';
+      dailyBtn.style.color = '#ffffff';
+      dailyBtn.style.borderColor = '#0671A4';
+    } else {
+      dailyBtn.textContent = 'Daily';
+      dailyBtn.style.background = 'rgba(255, 255, 255, 0.85)';
+      dailyBtn.style.color = '#0671A4';
+      dailyBtn.style.borderColor = 'rgba(6, 113, 164, 0.22)';
+    }
+  }
+  syncDailyButton();
 
   var running = false;
   var rafId = null;
@@ -209,20 +308,20 @@
     var candidates = [0, 1, 2].filter(function (l) {
       return lv >= 3 ? Math.abs(l - lastSafeLane) <= 1 : true;
     });
-    var safeLane = candidates[Math.floor(Math.random() * candidates.length)];
+    var safeLane = candidates[Math.floor(waveRng() * candidates.length)];
     lastSafeLane = safeLane;
 
     var otherLanes = [0, 1, 2].filter(function (l) { return l !== safeLane; });
     var doubleWallChance = lv === 1 ? 0.0 : lv === 2 ? 0.34 : lv === 3 ? 0.52 : 0.68;
-    var isDoubleWall = Math.random() < doubleWallChance;
+    var isDoubleWall = waveRng() < doubleWallChance;
 
     if (isDoubleWall) {
       for (var d = 0; d < otherLanes.length; d++) {
         items.push({ x: w + 45, lane: otherLanes[d], targetLane: otherLanes[d], kind: '404', speed: speed });
       }
     } else {
-      var hazLane = otherLanes[Math.floor(Math.random() * otherLanes.length)];
-      var canShift = lv >= 3 && Math.random() < (lv === 3 ? 0.32 : 0.48);
+      var hazLane = otherLanes[Math.floor(waveRng() * otherLanes.length)];
+      var canShift = lv >= 3 && waveRng() < (lv === 3 ? 0.32 : 0.48);
       var shiftTarget = hazLane;
       if (canShift) {
         // Shift into the other non-safe lane so safeLane always stays open
@@ -233,7 +332,7 @@
         x: w + 45,
         lane: hazLane,
         targetLane: shiftTarget,
-        shiftAtX: w * (0.56 + Math.random() * 0.16),
+        shiftAtX: w * (0.56 + waveRng() * 0.16),
         shifted: false,
         kind: canShift ? 'bug' : '404',
         speed: speed * (canShift ? 1.05 : 1),
@@ -241,7 +340,7 @@
     }
 
     // Spawn a themed pickup in the safe lane (or offset along the stream)
-    var pickupRoll = Math.random();
+    var pickupRoll = waveRng();
     if (!shield && waveCount % 11 === 0 && pickupRoll < 0.75) {
       items.push({ x: w + 55, lane: safeLane, targetLane: safeLane, kind: 'shield', speed: speed });
     } else if (pickupRoll < 0.18 + lv * 0.03) {
@@ -284,7 +383,12 @@
     windLines = [];
     hopSquash = 0;
     sparkTimer = 0;
-    for (var i = 0; i < 14; i++) {
+    syncDailyButton();
+    waveRng = dailyMode
+      ? mulberry32(hashSeed('404-runner-daily:' + dailyDateKey))
+      : Math.random;
+    var windCount = prefersReducedMotion ? 0 : 14;
+    for (var i = 0; i < windCount; i++) {
       windLines.push({ x: Math.random() * w, y: Math.random() * h, len: 36 + Math.random() * 70, spd: 180 + Math.random() * 240 });
     }
     startedAt = performance.now();
@@ -294,7 +398,7 @@
     levelEl.textContent = '1';
     comboEl.textContent = 'x1';
     timeEl.textContent = '0:00';
-    bestEl.textContent = String(readLocalBest());
+    bestEl.textContent = String(dailyMode ? readDailyBest(dailyDateKey) : readLocalBest());
     if (capooEl) {
       var startX = Math.max(82, Math.min(220, w * 0.21));
       var capooW = w <= 760 ? 58 : 72;
@@ -317,10 +421,18 @@
     var tStr = fmtTime(elapsedSec);
     var lv = currentLevel(elapsedSec);
     var prevBest = readLocalBest();
+    var prevDailyBest = dailyMode ? readDailyBest(dailyDateKey) : 0;
     saveScore(score, tStr);
-    bestEl.textContent = String(Math.max(score, prevBest));
-    modalTitle.textContent = score > prevBest && score > 0 ? 'New Personal Best!' : 'Run Complete';
-    modalSub.textContent = 'Capoo survived ' + tStr + ' through Level ' + lv + '.';
+    if (dailyMode) {
+      saveDailyBest(dailyDateKey, score);
+      bestEl.textContent = String(Math.max(score, prevDailyBest));
+      modalTitle.textContent = score > prevDailyBest && score > 0 ? 'New Daily Best!' : 'Daily Run Complete';
+      modalSub.textContent = 'Daily ' + dailyDateKey + ' · Capoo survived ' + tStr + ' through Level ' + lv + '.';
+    } else {
+      bestEl.textContent = String(Math.max(score, prevBest));
+      modalTitle.textContent = score > prevBest && score > 0 ? 'New Personal Best!' : 'Run Complete';
+      modalSub.textContent = 'Capoo survived ' + tStr + ' through Level ' + lv + '.';
+    }
     modalScore.textContent = String(score);
     modalLevel.textContent = String(lv);
     modalTime.textContent = tStr;
@@ -652,7 +764,7 @@
     // Render frame
     ctx.clearRect(0, 0, w, h);
     ctx.save();
-    if (shakeMag > 0.2) {
+    if (!prefersReducedMotion && shakeMag > 0.2) {
       ctx.translate((Math.random() - 0.5) * shakeMag, (Math.random() - 0.5) * shakeMag);
     }
 
@@ -831,6 +943,13 @@
   window.addEventListener('keydown', function (e) {
     if (!overlay.classList.contains('open')) return;
     if (e.key === 'Escape') { closeRunner(); return; }
+    if (e.key === 'd' || e.key === 'D') {
+      e.preventDefault();
+      dailyMode = !dailyMode;
+      syncDailyButton();
+      startRun();
+      return;
+    }
     if (!running && (e.key === ' ' || e.key === 'Enter')) {
       e.preventDefault();
       startRun();
@@ -874,12 +993,12 @@
       if (rafId) cancelAnimationFrame(rafId);
       rafId = 0;
     } else if (!document.hidden && running && !rafId) {
-      lastTs = performance.now();
+      lastT = performance.now();
       rafId = requestAnimationFrame(loop);
     }
   });
 
-  if (new URLSearchParams(window.location.search).get('play') === '1') {
+  if (searchParams.get('play') === '1') {
     openRunner();
   }
 })();

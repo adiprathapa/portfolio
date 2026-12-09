@@ -1,5 +1,7 @@
 #![no_std]
 
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+use core::arch::wasm32::*;
 use core::panic::PanicInfo;
 
 #[panic_handler]
@@ -162,21 +164,61 @@ pub extern "C" fn liquid_step(
             }
         }
 
-        // 1D coupled spring-mass surface integration
-        let mut i = 0;
-        while i < COLS {
-            let rest_h = -((i as f32) * INV_N - 0.5) * tilt_slope;
-            let force = -STIFFNESS * (H[i] - rest_h);
-            V[i] = (V[i] + force) * DAMPING;
-            H[i] += V[i];
-            if H[i] > 58.0 {
-                H[i] = 58.0;
-                V[i] *= -0.3;
-            } else if H[i] < -54.0 {
-                H[i] = -54.0;
-                V[i] *= -0.3;
+        // 1D coupled spring-mass surface integration (4 columns per WASM SIMD128 lane)
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        {
+            let v_stiff = f32x4_splat(-STIFFNESS);
+            let v_damp = f32x4_splat(DAMPING);
+            let v_max = f32x4_splat(58.0);
+            let v_min = f32x4_splat(-54.0);
+            let v_bounce = f32x4_splat(-0.3);
+            let v_inv_n = f32x4_splat(INV_N);
+            let v_half = f32x4_splat(0.5);
+            let v_neg_slope = f32x4_splat(-tilt_slope);
+            let v_offsets = f32x4(0.0, 1.0, 2.0, 3.0);
+
+            let h_ptr = core::ptr::addr_of_mut!(H) as *mut v128;
+            let v_ptr = core::ptr::addr_of_mut!(V) as *mut v128;
+
+            let mut idx = 0usize;
+            while idx < COLS / 4 {
+                let fi = f32x4_add(f32x4_splat((idx * 4) as f32), v_offsets);
+                let rest_h = f32x4_mul(f32x4_sub(f32x4_mul(fi, v_inv_n), v_half), v_neg_slope);
+                let h_vec = v128_load(h_ptr.add(idx));
+                let v_vec = v128_load(v_ptr.add(idx));
+
+                let force = f32x4_mul(v_stiff, f32x4_sub(h_vec, rest_h));
+                let next_v = f32x4_mul(f32x4_add(v_vec, force), v_damp);
+                let next_h = f32x4_add(h_vec, next_v);
+
+                let over = f32x4_gt(next_h, v_max);
+                let under = f32x4_lt(next_h, v_min);
+                let hit = v128_or(over, under);
+                let clamped_h = f32x4_max(f32x4_min(next_h, v_max), v_min);
+                let final_v = v128_bitselect(f32x4_mul(next_v, v_bounce), next_v, hit);
+
+                v128_store(h_ptr.add(idx), clamped_h);
+                v128_store(v_ptr.add(idx), final_v);
+                idx += 1;
             }
-            i += 1;
+        }
+        #[cfg(not(all(target_arch = "wasm32", target_feature = "simd128")))]
+        {
+            let mut i = 0;
+            while i < COLS {
+                let rest_h = -((i as f32) * INV_N - 0.5) * tilt_slope;
+                let force = -STIFFNESS * (H[i] - rest_h);
+                V[i] = (V[i] + force) * DAMPING;
+                H[i] += V[i];
+                if H[i] > 58.0 {
+                    H[i] = 58.0;
+                    V[i] *= -0.3;
+                } else if H[i] < -54.0 {
+                    H[i] = -54.0;
+                    V[i] *= -0.3;
+                }
+                i += 1;
+            }
         }
 
         // 4-pass neighbor wave propagation
@@ -385,4 +427,92 @@ pub extern "C" fn marquee_step(offset: f32, delta: f32, half_width: f32) -> f32 
         next += half_width;
     }
     next
+}
+
+// ---------------------------------------------------------------------------
+// 5. Theme confetti physics engine (zero-GC shared linear memory)
+//    Stride = 12 floats: [x, y, vx, vy, w, h, rot, vrot, life, max_life, cos_r, sin_r]
+//    Color index stored in CONFETTI_COLORS[i] (0..7)
+// ---------------------------------------------------------------------------
+const MAX_CONFETTI: usize = 128;
+static mut CONFETTI: [f32; MAX_CONFETTI * 12] = [0.0; MAX_CONFETTI * 12];
+static mut CONFETTI_COLORS: [u8; MAX_CONFETTI] = [0; MAX_CONFETTI];
+
+#[no_mangle]
+pub extern "C" fn confetti_ptr() -> *mut f32 {
+    core::ptr::addr_of_mut!(CONFETTI) as *mut f32
+}
+
+#[no_mangle]
+pub extern "C" fn confetti_colors_ptr() -> *mut u8 {
+    core::ptr::addr_of_mut!(CONFETTI_COLORS) as *mut u8
+}
+
+#[no_mangle]
+pub extern "C" fn step_confetti(count: usize, dt: f32) -> usize {
+    let n = if count > MAX_CONFETTI { MAX_CONFETTI } else { count };
+    let mut alive = 0usize;
+    unsafe {
+        let mut i = 0;
+        while i < n {
+            let base = i * 12;
+            let life = CONFETTI[base + 8] - dt;
+            if life > 0.0 {
+                let vx = CONFETTI[base + 2] * 0.99;
+                let vy = CONFETTI[base + 3] + 640.0 * dt;
+                let x = CONFETTI[base] + vx * dt;
+                let y = CONFETTI[base + 1] + vy * dt;
+                let rot = CONFETTI[base + 6] + CONFETTI[base + 7] * dt;
+                let dst = alive * 12;
+                CONFETTI[dst] = x;
+                CONFETTI[dst + 1] = y;
+                CONFETTI[dst + 2] = vx;
+                CONFETTI[dst + 3] = vy;
+                CONFETTI[dst + 4] = CONFETTI[base + 4];
+                CONFETTI[dst + 5] = CONFETTI[base + 5];
+                CONFETTI[dst + 6] = rot;
+                CONFETTI[dst + 7] = CONFETTI[base + 7];
+                CONFETTI[dst + 8] = life;
+                CONFETTI[dst + 9] = CONFETTI[base + 9];
+                CONFETTI[dst + 10] = fast_cos(rot);
+                CONFETTI[dst + 11] = fast_sin(rot);
+                CONFETTI_COLORS[alive] = CONFETTI_COLORS[i];
+                alive += 1;
+            }
+            i += 1;
+        }
+    }
+    alive
+}
+
+// ---------------------------------------------------------------------------
+// 6. Hero animated gradient blob kinematics (11 blobs padded to 12 for SIMD)
+//    Outputs normalized [x_pct, y_pct] pairs in BLOB_XY (22 floats used)
+// ---------------------------------------------------------------------------
+const BLOB_COUNT: usize = 11;
+static BLOB_BASE_X: [f32; 12] = [15.0, 80.0, 25.0, 70.0, 50.0, 90.0, 10.0, 35.0, 65.0, 20.0, 80.0, 0.0];
+static BLOB_BASE_Y: [f32; 12] = [25.0, 20.0, 75.0, 65.0, 40.0, 50.0, 50.0, 30.0, 40.0, 60.0, 75.0, 0.0];
+static BLOB_RAD_X: [f32; 12] = [40.0, 45.0, 35.0, 45.0, 38.0, 35.0, 42.0, 42.0, 36.0, 40.0, 34.0, 0.0];
+static BLOB_RAD_Y: [f32; 12] = [35.0, 35.0, 45.0, 30.0, 42.0, 40.0, 35.0, 38.0, 44.0, 34.0, 42.0, 0.0];
+static BLOB_SPEED: [f32; 12] = [0.40, 0.35, 0.45, 0.30, 0.38, 0.42, 0.35, 0.42, 0.35, 0.38, 0.45, 0.0];
+static BLOB_PHASE: [f32; 12] = [0.0, 1.4, 2.8, 4.0, 5.2, 0.6, 3.3, 1.8, 3.5, 5.0, 0.3, 0.0];
+static mut BLOB_XY: [f32; 24] = [0.0; 24];
+
+#[no_mangle]
+pub extern "C" fn blob_xy_ptr() -> *const f32 {
+    core::ptr::addr_of!(BLOB_XY) as *const f32
+}
+
+#[no_mangle]
+pub extern "C" fn gradient_blobs_step(t: f32) {
+    unsafe {
+        let mut i = 0;
+        while i < BLOB_COUNT {
+            let sp = BLOB_SPEED[i];
+            let ph = BLOB_PHASE[i];
+            BLOB_XY[i * 2] = BLOB_BASE_X[i] + fast_sin(t * sp + ph) * BLOB_RAD_X[i];
+            BLOB_XY[i * 2 + 1] = BLOB_BASE_Y[i] + fast_cos(t * sp * 0.7 + ph + 0.5) * BLOB_RAD_Y[i];
+            i += 1;
+        }
+    }
 }

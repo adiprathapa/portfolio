@@ -3,6 +3,9 @@ export interface SimWasm {
   backYs: Float32Array
   v: Float32Array
   particles: Float32Array
+  confetti: Float32Array
+  confettiColors: Uint8Array
+  blobXY: Float32Array
   liquidReset: () => void
   liquidImpulse: (centerCol: number, strength: number, radius: number) => void
   liquidScrollKick: (dy: number) => void
@@ -16,6 +19,8 @@ export interface SimWasm {
     ptrVx: number,
   ) => void
   stepParticles: (count: number, dt: number, gravity: number) => number
+  stepConfetti: (count: number, dt: number) => number
+  gradientBlobsStep: (t: number) => void
   stickerAccuracy: (dx: number, dy: number, maxDist: number) => number
   tossSpeed: (vx: number, vy: number) => number
   marqueeStep: (offset: number, delta: number, halfWidth: number) => number
@@ -40,6 +45,11 @@ interface RawExports {
   ) => void
   particles_ptr: () => number
   step_particles: (count: number, dt: number, gravity: number) => number
+  confetti_ptr: () => number
+  confetti_colors_ptr: () => number
+  step_confetti: (count: number, dt: number) => number
+  blob_xy_ptr: () => number
+  gradient_blobs_step: (t: number) => void
   sticker_accuracy: (dx: number, dy: number, maxDist: number) => number
   toss_speed: (vx: number, vy: number) => number
   marquee_step: (offset: number, delta: number, halfWidth: number) => number
@@ -47,8 +57,15 @@ interface RawExports {
 
 const COLS = 36
 const MAX_PARTICLES = 256
+const MAX_CONFETTI = 128
+const BLOB_FLOATS = 22
 
 let cachedPromise: Promise<SimWasm | null> | null = null
+let cachedInstance: SimWasm | null = null
+
+export function getLoadedSimWasm(): SimWasm | null {
+  return cachedInstance
+}
 
 export function loadSimWasm(): Promise<SimWasm | null> {
   if (typeof window === 'undefined' || typeof WebAssembly === 'undefined') {
@@ -66,20 +83,27 @@ export function loadSimWasm(): Promise<SimWasm | null> {
           : (await WebAssembly.instantiate(await res.arrayBuffer())).instance
       const ex = instance.exports as unknown as RawExports
       const buf = ex.memory.buffer
-      return {
+      const sim: SimWasm = {
         frontYs: new Float32Array(buf, ex.liquid_front_ys_ptr(), COLS),
         backYs: new Float32Array(buf, ex.liquid_back_ys_ptr(), COLS),
         v: new Float32Array(buf, ex.liquid_v_ptr(), COLS),
         particles: new Float32Array(buf, ex.particles_ptr(), MAX_PARTICLES * 6),
+        confetti: new Float32Array(buf, ex.confetti_ptr(), MAX_CONFETTI * 12),
+        confettiColors: new Uint8Array(buf, ex.confetti_colors_ptr(), MAX_CONFETTI),
+        blobXY: new Float32Array(buf, ex.blob_xy_ptr(), BLOB_FLOATS),
         liquidReset: ex.liquid_reset,
         liquidImpulse: ex.liquid_impulse,
         liquidScrollKick: ex.liquid_scroll_kick,
         liquidStep: ex.liquid_step,
         stepParticles: ex.step_particles,
+        stepConfetti: ex.step_confetti,
+        gradientBlobsStep: ex.gradient_blobs_step,
         stickerAccuracy: ex.sticker_accuracy,
         tossSpeed: ex.toss_speed,
         marqueeStep: ex.marquee_step,
       }
+      cachedInstance = sim
+      return sim
     } catch {
       return null
     }

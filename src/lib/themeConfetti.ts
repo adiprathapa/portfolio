@@ -1,6 +1,8 @@
+import { getLoadedSimWasm, loadSimWasm } from './simWasm'
+
 /**
- * Lightweight, zero-dependency theme-colored confetti burst.
- * Uses only the portfolio's blue/sky/white palette and cleans up automatically.
+ * Zero-GC theme-colored confetti burst backed by Rust/WASM (`step_confetti`)
+ * and direct `ctx.setTransform` matrix writes (no save/restore churn).
  */
 export const THEME_CONFETTI_COLORS = [
   '#0671A4',
@@ -12,19 +14,7 @@ export const THEME_CONFETTI_COLORS = [
   '#FFFFFF',
 ] as const
 
-interface Piece {
-  x: number
-  y: number
-  vx: number
-  vy: number
-  w: number
-  h: number
-  rot: number
-  vrot: number
-  color: string
-  life: number
-  maxLife: number
-}
+const MAX_CONFETTI = 128
 
 export function launchThemeConfetti(options?: { x?: number; y?: number; count?: number }) {
   if (typeof window === 'undefined') return
@@ -44,59 +34,96 @@ export function launchThemeConfetti(options?: { x?: number; y?: number; count?: 
     canvas.remove()
     return
   }
-  ctx.scale(dpr, dpr)
 
   const originX = options?.x ?? w * 0.5
   const originY = options?.y ?? h * 0.42
-  const count = options?.count ?? 48
-  const pieces: Piece[] = []
+  const count = Math.min(options?.count ?? 48, MAX_CONFETTI)
+
+  const wasm = getLoadedSimWasm()
+  if (!wasm) {
+    void loadSimWasm()
+  }
+
+  // Use WASM linear memory directly when ready; otherwise flat typed arrays (still zero JS objects).
+  const buf = wasm ? wasm.confetti : new Float32Array(count * 12)
+  const colorIdx = wasm ? wasm.confettiColors : new Uint8Array(count)
 
   for (let i = 0; i < count; i++) {
     const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.9
     const speed = 220 + Math.random() * 340
     const maxLife = 1.1 + Math.random() * 0.7
-    pieces.push({
-      x: originX + (Math.random() - 0.5) * 32,
-      y: originY + (Math.random() - 0.5) * 16,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed - 60,
-      w: 5 + Math.random() * 5,
-      h: 3 + Math.random() * 3.5,
-      rot: Math.random() * Math.PI * 2,
-      vrot: (Math.random() - 0.5) * 11,
-      color: THEME_CONFETTI_COLORS[i % THEME_CONFETTI_COLORS.length],
-      life: maxLife,
-      maxLife,
-    })
+    const rot = Math.random() * Math.PI * 2
+    const b = i * 12
+    buf[b] = originX + (Math.random() - 0.5) * 32
+    buf[b + 1] = originY + (Math.random() - 0.5) * 16
+    buf[b + 2] = Math.cos(angle) * speed
+    buf[b + 3] = Math.sin(angle) * speed - 60
+    buf[b + 4] = 5 + Math.random() * 5
+    buf[b + 5] = 3 + Math.random() * 3.5
+    buf[b + 6] = rot
+    buf[b + 7] = (Math.random() - 0.5) * 11
+    buf[b + 8] = maxLife
+    buf[b + 9] = maxLife
+    buf[b + 10] = Math.cos(rot)
+    buf[b + 11] = Math.sin(rot)
+    colorIdx[i] = i % THEME_CONFETTI_COLORS.length
   }
 
+  let aliveCount = count
   let prev = performance.now()
+  const canvasW = canvas.width
+  const canvasH = canvas.height
+
   const step = (now: number) => {
     const dt = Math.min((now - prev) / 1000, 0.05)
     prev = now
-    ctx.clearRect(0, 0, w, h)
 
-    let alive = 0
-    for (const p of pieces) {
-      p.life -= dt
-      if (p.life <= 0) continue
-      alive++
-      p.vy += 640 * dt
-      p.vx *= 0.99
-      p.x += p.vx * dt
-      p.y += p.vy * dt
-      p.rot += p.vrot * dt
-
-      ctx.save()
-      ctx.globalAlpha = Math.max(0, Math.min(1, p.life / (p.maxLife * 0.45)))
-      ctx.translate(p.x, p.y)
-      ctx.rotate(p.rot)
-      ctx.fillStyle = p.color
-      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h)
-      ctx.restore()
+    if (wasm) {
+      aliveCount = wasm.stepConfetti(aliveCount, dt)
+    } else {
+      let alive = 0
+      for (let i = 0; i < aliveCount; i++) {
+        const b = i * 12
+        const life = buf[b + 8] - dt
+        if (life <= 0) continue
+        const vx = buf[b + 2] * 0.99
+        const vy = buf[b + 3] + 640 * dt
+        const rot = buf[b + 6] + buf[b + 7] * dt
+        const d = alive * 12
+        buf[d] = buf[b] + vx * dt
+        buf[d + 1] = buf[b + 1] + vy * dt
+        buf[d + 2] = vx
+        buf[d + 3] = vy
+        buf[d + 4] = buf[b + 4]
+        buf[d + 5] = buf[b + 5]
+        buf[d + 6] = rot
+        buf[d + 7] = buf[b + 7]
+        buf[d + 8] = life
+        buf[d + 9] = buf[b + 9]
+        buf[d + 10] = Math.cos(rot)
+        buf[d + 11] = Math.sin(rot)
+        colorIdx[alive] = colorIdx[i]
+        alive++
+      }
+      aliveCount = alive
     }
 
-    if (alive > 0) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, canvasW, canvasH)
+
+    for (let i = 0; i < aliveCount; i++) {
+      const b = i * 12
+      const life = buf[b + 8]
+      const maxLife = buf[b + 9]
+      const c = buf[b + 10] * dpr
+      const s = buf[b + 11] * dpr
+      ctx.globalAlpha = Math.min(1, life / (maxLife * 0.45))
+      ctx.setTransform(c, s, -s, c, buf[b] * dpr, buf[b + 1] * dpr)
+      ctx.fillStyle = THEME_CONFETTI_COLORS[colorIdx[i]]
+      ctx.fillRect(-buf[b + 4] * 0.5, -buf[b + 5] * 0.5, buf[b + 4], buf[b + 5])
+    }
+
+    if (aliveCount > 0) {
       requestAnimationFrame(step)
     } else {
       canvas.remove()

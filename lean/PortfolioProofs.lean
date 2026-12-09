@@ -235,4 +235,18 @@ theorem platformer_jumps_bounded (grounded pressed : Bool) (jumpsLeft : Nat)
   · omega
   · split <;> omega
 
+/-! ## 9. WASM SIMD128 Alignment & Confetti Buffer Invariants (`rust/sim/src/lib.rs`) -/
+
+def LIQUID_COLS : Nat := 36
+def SIMD_LANES : Nat := 4
+def MAX_CONFETTI : Nat := 128
+
+/-- `COLS = 36` divides evenly into 4-wide `f32x4` SIMD lanes with zero tail remainder. -/
+theorem liquid_simd_aligned : LIQUID_COLS % SIMD_LANES = 0 := by decide
+
+/-- Clamping the confetti step count to `MAX_CONFETTI` guarantees linear-memory bounds. -/
+theorem confetti_count_bounded (count alive : Nat) (h : alive ≤ Nat.min count MAX_CONFETTI) :
+    alive ≤ MAX_CONFETTI :=
+  Nat.le_trans h (Nat.min_le_right count MAX_CONFETTI)
+
 end PortfolioProofs

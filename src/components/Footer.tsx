@@ -12,21 +12,44 @@ const CLOCKS = [
 
 const TICKS = Array.from({ length: 12 }, (_, i) => i)
 
+const CLOCK_FORMATTERS = new Map<string, Intl.DateTimeFormat>(
+  CLOCKS.map((clock) => [
+    clock.timeZone,
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: clock.timeZone,
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+      hour12: false,
+      timeZoneName: 'short',
+    }),
+  ]),
+)
+
 function getClockData(date: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric',
-    hour12: false,
-    timeZoneName: 'short',
-  }).formatToParts(date)
-  const num = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0)
-  const h24 = num('hour') % 24
+  const formatter = CLOCK_FORMATTERS.get(timeZone)
+  const parts = formatter
+    ? formatter.formatToParts(date)
+    : new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        hour: 'numeric',
+        minute: 'numeric',
+        second: 'numeric',
+        hour12: false,
+        timeZoneName: 'short',
+      }).formatToParts(date)
+  let h24 = 0
+  let m = 0
+  let s = 0
+  let tz = ''
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i]
+    if (p.type === 'hour') h24 = Number(p.value) % 24
+    else if (p.type === 'minute') m = Number(p.value)
+    else if (p.type === 'second') s = Number(p.value)
+    else if (p.type === 'timeZoneName') tz = p.value
+  }
   const h12 = h24 % 12 || 12
-  const m = num('minute')
-  const s = num('second')
-  const tz = parts.find((p) => p.type === 'timeZoneName')?.value ?? ''
   const isDay = h24 >= 6 && h24 < 19
   return {
     hour: (h24 % 12) * 30 + m * 0.5,
@@ -41,12 +64,45 @@ function getClockData(date: Date, timeZone: string) {
 }
 
 function FooterClocks() {
+  const containerRef = useRef<HTMLDivElement>(null)
   const [now, setNow] = useState(() => new Date())
   const [digital, setDigital] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 1000)
-    return () => window.clearInterval(id)
+    const el = containerRef.current
+    if (!el || typeof window === 'undefined') return
+    const mq = window.matchMedia('(min-width: 1024px)')
+    let inView = false
+    let id = 0
+
+    const syncTimer = () => {
+      const shouldRun = inView && mq.matches && !document.hidden
+      if (shouldRun && !id) {
+        setNow(new Date())
+        id = window.setInterval(() => setNow(new Date()), 1000)
+      } else if (!shouldRun && id) {
+        window.clearInterval(id)
+        id = 0
+      }
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        inView = Boolean(entries[0]?.isIntersecting)
+        syncTimer()
+      },
+      { threshold: 0 },
+    )
+    observer.observe(el)
+    mq.addEventListener('change', syncTimer)
+    document.addEventListener('visibilitychange', syncTimer)
+
+    return () => {
+      observer.disconnect()
+      mq.removeEventListener('change', syncTimer)
+      document.removeEventListener('visibilitychange', syncTimer)
+      if (id) window.clearInterval(id)
+    }
   }, [])
 
   const toggleClock = (tz: string) => {
@@ -54,7 +110,7 @@ function FooterClocks() {
   }
 
   return (
-    <div className="video-footer__clocks" aria-label="Local times">
+    <div ref={containerRef} className="video-footer__clocks" aria-label="Local times">
       {CLOCKS.map((clock) => {
         const data = getClockData(now, clock.timeZone)
         const isDigital = Boolean(digital[clock.timeZone])

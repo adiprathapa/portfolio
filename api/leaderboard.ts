@@ -98,9 +98,13 @@ local maxEntries = tonumber(ARGV[5])
 local entryJson = ARGV[6]
 local nonceTtl = tonumber(ARGV[7]) or 0
 
-local existingOwner = redis.call('HGET', ownersKey, initials)
-if existingOwner and existingOwner ~= '' and existingOwner ~= tokenHash then
-  return {'taken', ''}
+local isSharedGuest = (initials == 'YOU')
+local existingOwner = nil
+if not isSharedGuest then
+  existingOwner = redis.call('HGET', ownersKey, initials)
+  if existingOwner and existingOwner ~= '' and existingOwner ~= tokenHash then
+    return {'taken', ''}
+  end
 end
 
 if nonceKey and nonceKey ~= '' and nonceTtl > 0 then
@@ -110,7 +114,7 @@ if nonceKey and nonceKey ~= '' and nonceTtl > 0 then
   end
 end
 
-if not existingOwner or existingOwner == '' then
+if not isSharedGuest and (not existingOwner or existingOwner == '') then
   redis.call('HSETNX', ownersKey, initials, tokenHash)
 end
 
@@ -223,6 +227,7 @@ function isAllowedOrigin(req: ReqLike): boolean {
     const host = parsed.hostname.toLowerCase()
     const isLocal = host === 'localhost' || host === '127.0.0.1'
     if (isLocal) {
+      if (process.env.VERCEL_ENV === 'production') return false
       return parsed.protocol === 'http:' || parsed.protocol === 'https:'
     }
     if (parsed.protocol !== 'https:') return false
@@ -307,9 +312,9 @@ function verifyRunTicketMac(secret: Buffer, ticket: RunTicket, game: GameId, tok
 function minRunDurationMs(game: GameId, score: number): number {
   switch (game) {
     case 'snake':
-      return Math.max(400, score * 80)
+      return Math.max(400, score * 45)
     case 'memory':
-      return Math.max(1_000, Math.floor(score * 0.85))
+      return Math.max(800, Math.floor(score * 0.75) - 400)
     case 'stickers':
       return Math.max(1_000, score * 15)
     case 'throw':
@@ -340,22 +345,27 @@ function sanitizeToken(raw: unknown): string | null {
   return /^[A-Za-z0-9_-]+$/.test(trimmed) ? trimmed : null
 }
 
-async function claimOrVerifyTag(initials: string, tokenHash: string): Promise<'ok' | 'taken'> {
-  const [existingOwner] = await redisPipeline([['HGET', OWNERS_KEY, initials]])
+async function claimOrVerifyTag(initials: string, tokenHash: string): Promise<'ok' | 'taken' | 'error'> {
+  if (initials === 'YOU') return 'ok'
+  const lookup = await redisPipeline([['HGET', OWNERS_KEY, initials]])
+  if (!lookup.ok) return 'error'
+  const [existingOwner] = lookup.results
   if (typeof existingOwner === 'string' && existingOwner.length > 0) {
     return existingOwner === tokenHash ? 'ok' : 'taken'
   }
-  const [claimed, ownerAfter] = await redisPipeline([
+  const claim = await redisPipeline([
     ['HSETNX', OWNERS_KEY, initials, tokenHash],
     ['HGET', OWNERS_KEY, initials],
   ])
+  if (!claim.ok) return 'error'
+  const [claimed, ownerAfter] = claim.results
   if (Number(claimed) === 1 || ownerAfter === tokenHash) return 'ok'
   return 'taken'
 }
 
-async function redisPipeline(commands: (string | number)[][]): Promise<unknown[]> {
+async function redisPipeline(commands: (string | number)[][]): Promise<{ ok: boolean; results: unknown[] }> {
   const cfg = redisConfig()
-  if (!cfg) return []
+  if (!cfg) return { ok: false, results: [] }
   const res = await fetch(`${cfg.url}/pipeline`, {
     method: 'POST',
     headers: {
@@ -364,9 +374,12 @@ async function redisPipeline(commands: (string | number)[][]): Promise<unknown[]
     },
     body: JSON.stringify(commands),
   })
-  if (!res.ok) return []
-  const data = (await res.json()) as { result?: unknown }[]
-  return Array.isArray(data) ? data.map((item) => item?.result) : []
+  if (!res.ok) return { ok: false, results: [] }
+  const data = (await res.json()) as { result?: unknown; error?: string }[]
+  if (!Array.isArray(data) || data.some((item) => item?.error)) {
+    return { ok: false, results: [] }
+  }
+  return { ok: true, results: data.map((item) => item?.result) }
 }
 
 async function redisCommand(command: (string | number)[]): Promise<{ ok: boolean; result?: unknown }> {
@@ -386,45 +399,60 @@ async function redisCommand(command: (string | number)[]): Promise<{ ok: boolean
   return { ok: true, result: data.result }
 }
 
-async function checkStartRateLimit(ipHash: string): Promise<string | null> {
+async function checkStartRateLimit(ipHash: string): Promise<{ status: number; error: string } | null> {
   const startKey = `arcade:rl:start:${ipHash}`
-  const results = await redisPipeline([
+  const pipe = await redisPipeline([
     ['INCR', startKey],
-    ['EXPIRE', startKey, 60],
+    ['EXPIRE', startKey, 60, 'NX'],
   ])
-  const count = Number(results[0] ?? 0)
+  if (!pipe.ok) {
+    return { status: 503, error: 'Leaderboard temporarily unavailable.' }
+  }
+  const count = Number(pipe.results[0] ?? 0)
   if (count > START_RL_PER_MIN) {
-    return 'Too many run requests — try again in a minute.'
+    return { status: 429, error: 'Too many run requests — try again in a minute.' }
   }
   return null
 }
 
-async function checkRateLimits(ipHash: string, initials: string): Promise<string | null> {
+async function checkRateLimits(ipHash: string, initials: string): Promise<{ status: number; error: string } | null> {
   const minKey = `arcade:rl:m:${ipHash}`
   const hourKey = `arcade:rl:h:${ipHash}`
   const tagsKey = `arcade:rl:tags:${ipHash}`
 
-  const results = await redisPipeline([
+  const pipe = await redisPipeline([
     ['INCR', minKey],
-    ['EXPIRE', minKey, 60],
+    ['EXPIRE', minKey, 60, 'NX'],
     ['INCR', hourKey],
-    ['EXPIRE', hourKey, 3600],
-    ['SADD', tagsKey, initials],
+    ['EXPIRE', hourKey, 3600, 'NX'],
+    ['SISMEMBER', tagsKey, initials],
     ['SCARD', tagsKey],
-    ['EXPIRE', tagsKey, 3600],
   ])
+  if (!pipe.ok) {
+    return { status: 503, error: 'Leaderboard temporarily unavailable.' }
+  }
 
-  const minCount = Number(results[0] ?? 0)
-  const hourCount = Number(results[2] ?? 0)
-  const tagCount = Number(results[5] ?? 0)
+  const minCount = Number(pipe.results[0] ?? 0)
+  const hourCount = Number(pipe.results[2] ?? 0)
+  const alreadyUsedTag = Number(pipe.results[4] ?? 0) === 1
+  const tagCount = Number(pipe.results[5] ?? 0)
 
   if (minCount > RL_PER_MIN || hourCount > RL_PER_HOUR) {
-    return 'Too many score submissions — try again in a minute.'
+    return { status: 429, error: 'Too many score submissions — try again in a minute.' }
   }
-  if (tagCount > MAX_TAGS_PER_IP_HOUR) {
-    return 'Too many different player tags from this connection.'
+  if (initials !== 'YOU' && !alreadyUsedTag && tagCount >= MAX_TAGS_PER_IP_HOUR) {
+    return { status: 429, error: 'Too many different player tags from this connection.' }
   }
   return null
+}
+
+async function recordAcceptedTag(ipHash: string, initials: string): Promise<void> {
+  if (initials === 'YOU') return
+  const tagsKey = `arcade:rl:tags:${ipHash}`
+  await redisPipeline([
+    ['SADD', tagsKey, initials],
+    ['EXPIRE', tagsKey, 3600, 'NX'],
+  ])
 }
 
 async function redisGet(key: string): Promise<StoredEntry[]> {
@@ -567,7 +595,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
       }
       const startLimitError = await checkStartRateLimit(hashedClientIp(req))
       if (startLimitError) {
-        res.status(429).json({ error: startLimitError })
+        res.status(startLimitError.status).json({ error: startLimitError.error })
         return
       }
       const secret = getHmacSecret(cfg.token)
@@ -587,16 +615,22 @@ export default async function handler(req: ReqLike, res: ResLike) {
         res.status(400).json({ error: 'That tag is not allowed.' })
         return
       }
-      const limitError = await checkRateLimits(hashedClientIp(req), cleaned)
+      const ipHash = hashedClientIp(req)
+      const limitError = await checkRateLimits(ipHash, cleaned)
       if (limitError) {
-        res.status(429).json({ error: limitError })
+        res.status(limitError.status).json({ error: limitError.error })
         return
       }
       const status = await claimOrVerifyTag(cleaned, tokenHash)
+      if (status === 'error') {
+        res.status(503).json({ error: 'Leaderboard temporarily unavailable.' })
+        return
+      }
       if (status === 'taken') {
         res.status(409).json({ error: `"${cleaned}" is already taken.`, taken: true })
         return
       }
+      await recordAcceptedTag(ipHash, cleaned)
       res.status(200).json({ mode: 'global', ok: true, initials: cleaned })
       return
     }
@@ -613,9 +647,9 @@ export default async function handler(req: ReqLike, res: ResLike) {
       return
     }
 
-    // Verify stateless HMAC run ticket & physical duration floor when supplied (or required).
+    // Verify stateless HMAC run ticket & physical duration floor (enforced by default).
     let verifiedRunId: string | undefined
-    const requireTicket = process.env.LEADERBOARD_REQUIRE_TICKET === 'true'
+    const requireTicket = process.env.LEADERBOARD_REQUIRE_TICKET !== 'false'
     if (body.ticket !== undefined && body.ticket !== null) {
       const ticket = parseRunTicket(body.ticket)
       const secret = getHmacSecret(cfg.token)
@@ -640,14 +674,19 @@ export default async function handler(req: ReqLike, res: ResLike) {
     }
 
     const cleanedInitials = (body.initials ?? 'YOU').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3) || 'YOU'
-    const initials = BLOCKED_TAGS.has(cleanedInitials) ? 'YOU' : cleanedInitials
+    if (BLOCKED_TAGS.has(cleanedInitials)) {
+      res.status(400).json({ error: 'That tag is not allowed.' })
+      return
+    }
+    const initials = cleanedInitials
     const meta = typeof body.meta === 'string'
       ? body.meta.replace(/[^A-Za-z0-9 .:-]/g, '').slice(0, 20) || undefined
       : undefined
 
-    const limitError = await checkRateLimits(hashedClientIp(req), initials)
+    const ipHash = hashedClientIp(req)
+    const limitError = await checkRateLimits(ipHash, initials)
     if (limitError) {
-      res.status(429).json({ error: limitError })
+      res.status(limitError.status).json({ error: limitError.error })
       return
     }
 
@@ -685,6 +724,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
       return
     }
 
+    await recordAcceptedTag(ipHash, initials)
     res.status(200).json({ mode: 'global', entries: outcome.entries })
     return
   }

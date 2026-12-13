@@ -306,7 +306,9 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
         streakRef.current = 0
         setStreak(0)
       }
-      if (aiModeRef.current) syncGridAndRunAi(cols)
+      if (aiModeRef.current && aiPath.current.length > 0) {
+        aiPath.current = aiPath.current.slice(1)
+      }
       setTick((t) => t + 1)
       scheduleNext()
       return
@@ -448,11 +450,13 @@ export function useSnakeGame({ source, columns }: SnakeOptions) {
   const steer = useCallback((next: Direction) => {
     if (aiModeRef.current) return
     const queue = directionQueue.current
-    const reference = queue.length > 0 ? queue[queue.length - 1] : direction.current
-    if (next === reference || OPPOSITE[next] === reference) return
     if (queue.length < MAX_QUEUED_TURNS) {
+      const reference = queue.length > 0 ? queue[queue.length - 1] : direction.current
+      if (next === reference || OPPOSITE[next] === reference) return
       queue.push(next)
     } else {
+      const prev = queue.length >= 2 ? queue[queue.length - 2] : direction.current
+      if (next === prev || OPPOSITE[next] === prev || next === queue[queue.length - 1]) return
       queue[queue.length - 1] = next
     }
   }, [])

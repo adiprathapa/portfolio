@@ -47,6 +47,22 @@ export function useMemoryGame(initialPairs?: number) {
     streakRef.current = 0
   }, [clearTimers])
 
+  const reset = useCallback(() => {
+    clearTimers()
+    clearActiveRunTicket('memory')
+    setCards([])
+    setFlipped(new Set())
+    setMatched(new Set())
+    setSelected([])
+    setMoves(0)
+    setStreak(0)
+    setBestStreak(0)
+    setStartTime(null)
+    setElapsed(0)
+    locked.current = false
+    streakRef.current = 0
+  }, [clearTimers])
+
   useEffect(() => clearTimers, [clearTimers])
 
   useEffect(() => {
@@ -82,6 +98,9 @@ export function useMemoryGame(initialPairs?: number) {
         setStreak(nextStreak)
         setBestStreak((b) => Math.max(b, nextStreak))
         if (completesBoard) {
+          if (startTime) {
+            setElapsed(Math.max(1, Date.now() - startTime))
+          }
           playWinChime()
         } else {
           playStreak(nextStreak - 1)
@@ -114,6 +133,7 @@ export function useMemoryGame(initialPairs?: number) {
     elapsed,
     gameOver,
     deal,
+    reset,
     flip,
     isFaceUp,
     isMatched: useCallback((id: number) => matched.has(id), [matched]),

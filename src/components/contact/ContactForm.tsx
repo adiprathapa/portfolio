@@ -77,7 +77,7 @@ export function ContactForm() {
           value={email}
           onChange={(e) => { setEmail(e.target.value); if (error) setError('') }}
           disabled={submitting}
-          className="min-w-0 flex-1 bg-transparent px-5 py-3 text-sm text-white outline-none placeholder:text-white/60 md:text-base"
+          className="min-w-0 flex-1 rounded-lg bg-transparent px-5 py-3 text-sm text-white outline-none placeholder:text-white/85 focus-visible:ring-2 focus-visible:ring-white/90 md:text-base"
         />
         <Button
           type="submit"

@@ -699,8 +699,10 @@
     }
     startedAt = performance.now();
     lastT = startedAt;
+    runElapsedSec = 0;
+    hiddenAt = 0;
     spawnTimer = 0.25;
-    requestRunTicket();
+    if (!dailyMode) requestRunTicket();
     scoreEl.textContent = '0';
     levelEl.textContent = '1';
     comboEl.textContent = 'x1';
@@ -721,15 +723,17 @@
     rafId = requestAnimationFrame(loop);
   }
 
+  var runElapsedSec = 0;
+  var hiddenAt = 0;
+
   function endRun() {
     running = false;
     if (rafId) cancelAnimationFrame(rafId);
-    var elapsedSec = (performance.now() - startedAt) / 1000;
+    var elapsedSec = runElapsedSec;
     var tStr = fmtTime(elapsedSec);
     var lv = currentLevel(elapsedSec);
     var prevBest = readLocalBest();
     var prevDailyBest = dailyMode ? readDailyBest(dailyDateKey) : 0;
-    saveScore(score, tStr);
     if (dailyMode) {
       saveDailyBest(dailyDateKey, score);
       bestEl.textContent = String(Math.max(score, prevDailyBest));
@@ -738,6 +742,7 @@
       modalTitle.textContent = isDailyBest ? 'New Daily Best!' : 'Daily Run Complete';
       modalSub.textContent = 'Daily ' + dailyDateKey + ' · Capoo survived ' + tStr + ' through Level ' + lv + '.';
     } else {
+      saveScore(score, tStr);
       bestEl.textContent = String(Math.max(score, prevBest));
       var isPersonalBest = score > prevBest && score > 0;
       if (isPersonalBest) playWinChime();
@@ -748,6 +753,8 @@
     modalLevel.textContent = String(lv);
     modalTime.textContent = tStr;
     modal.classList.add('open');
+    var againBtn = document.getElementById('runner-again');
+    if (againBtn) againBtn.focus();
   }
 
   function drawFish(xPos, yPos) {
@@ -898,9 +905,10 @@
 
   function loop(t) {
     if (!running) return;
-    var dt = Math.min(0.05, (t - lastT) / 1000);
+    var dt = Math.max(0, Math.min(0.05, (t - lastT) / 1000));
     lastT = t;
-    var elapsedSec = (t - startedAt) / 1000;
+    runElapsedSec += dt;
+    var elapsedSec = runElapsedSec;
     var lv = currentLevel(elapsedSec);
     timeEl.textContent = fmtTime(elapsedSec);
     levelEl.textContent = String(lv);
@@ -969,19 +977,20 @@
       spawnTimer = Math.max(0.05, spawnTimer + spawnWave(elapsedSec));
     }
 
-    // Update & collide items
+    // Update & collide items (swept horizontal segment prevents high-speed tunneling)
     for (var i = items.length - 1; i >= 0; i--) {
       var it = items[i];
+      var prevX = it.x;
       it.x -= it.speed * dt;
       if (it.kind === 'bug' && !it.shifted && it.x <= it.shiftAtX) {
         it.shifted = true;
         it.lane = it.targetLane;
       }
       var iy = laneWaveY(it.lane, it.x, elapsedSec);
-      var dx = Math.abs(it.x - playerX);
+      var hitX = prevX >= playerX - 32 && it.x <= playerX + 32;
       var dy = Math.abs(iy - playerY);
 
-      if (dx < 32 && dy < 24) {
+      if (hitX && dy < 24) {
         if (it.kind === 'fish' || it.kind === 'coffee') {
           combo += 1;
           var mult = comboMultiplier();
@@ -1097,7 +1106,7 @@
       var isActive = li === lane;
       var pulseBoost = lanePulse[li];
       ctx.beginPath();
-      var step = 24;
+      var step = Math.max(24, Math.ceil((w + 24) / 159));
       if (wasmSim) {
         var count = wasmSim.fillTrack(li, w, h, step, elapsedSec);
         var ys = wasmSim.trackYs;
@@ -1228,12 +1237,25 @@
     rafId = requestAnimationFrame(loop);
   }
 
+  function getRunnerFocusables() {
+    var root = modal.classList.contains('open') ? modal : overlay;
+    var nodes = root.querySelectorAll('button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])');
+    var list = [];
+    for (var fi = 0; fi < nodes.length; fi++) {
+      var el = nodes[fi];
+      if (el.offsetParent !== null) list.push(el);
+    }
+    return list;
+  }
+
   function openRunner() {
     overlay.classList.add('open');
     document.body.style.overflow = 'hidden';
     resize();
     startRun();
     syncSoundButton();
+    var exitBtn = document.getElementById('runner-exit');
+    if (exitBtn) exitBtn.focus();
   }
 
   function closeRunner() {
@@ -1242,6 +1264,8 @@
     overlay.classList.remove('open');
     modal.classList.remove('open');
     document.body.style.overflow = '';
+    var trigger = document.getElementById('open-runner');
+    if (trigger) trigger.focus();
   }
 
   document.getElementById('open-runner').addEventListener('click', openRunner);
@@ -1255,6 +1279,23 @@
 
   window.addEventListener('keydown', function (e) {
     if (!overlay.classList.contains('open')) return;
+    if (e.key === 'Tab') {
+      var focusables = getRunnerFocusables();
+      if (focusables.length > 0) {
+        var first = focusables[0];
+        var last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !overlay.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !overlay.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+      return;
+    }
     if (e.key === 'Escape') { closeRunner(); return; }
     if (e.key === 'd' || e.key === 'D') {
       e.preventDefault();
@@ -1308,10 +1349,18 @@
 
   document.addEventListener('visibilitychange', function () {
     if (document.hidden && running) {
+      hiddenAt = performance.now();
       if (rafId) cancelAnimationFrame(rafId);
       rafId = 0;
     } else if (!document.hidden && running && !rafId) {
-      lastT = performance.now();
+      var now = performance.now();
+      if (hiddenAt > 0) {
+        var pausedMs = Math.max(0, now - hiddenAt);
+        startedAt += pausedMs;
+        if (invulnUntil > 0) invulnUntil += pausedMs;
+        hiddenAt = 0;
+      }
+      lastT = now;
       rafId = requestAnimationFrame(loop);
     }
   });

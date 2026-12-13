@@ -706,6 +706,8 @@
     var prevBodyOverflow = '';
     var prevBodyPadding = '';
 
+    var prevFocusedEl = null;
+
     function closePalette() {
       if (!backdrop) return;
       backdrop.remove();
@@ -715,6 +717,10 @@
       document.documentElement.style.overflow = prevHtmlOverflow;
       document.body.style.overflow = prevBodyOverflow;
       document.body.style.paddingRight = prevBodyPadding;
+      if (prevFocusedEl && typeof prevFocusedEl.focus === 'function') {
+        prevFocusedEl.focus();
+      }
+      prevFocusedEl = null;
     }
 
     function navigate(item) {
@@ -772,6 +778,7 @@
 
     function openPalette() {
       if (backdrop) return;
+      prevFocusedEl = document.activeElement;
       prevHtmlOverflow = document.documentElement.style.overflow;
       prevBodyOverflow = document.body.style.overflow;
       prevBodyPadding = document.body.style.paddingRight;
@@ -862,6 +869,21 @@
       } else if (backdrop && e.key === 'Escape') {
         e.preventDefault();
         closePalette();
+      } else if (backdrop && e.key === 'Tab') {
+        var focusables = backdrop.querySelectorAll('input, button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])');
+        if (focusables.length > 0) {
+          var first = focusables[0];
+          var last = focusables[focusables.length - 1];
+          if (e.shiftKey) {
+            if (document.activeElement === first || !backdrop.contains(document.activeElement)) {
+              e.preventDefault();
+              last.focus();
+            }
+          } else if (document.activeElement === last || !backdrop.contains(document.activeElement)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
       } else if (
         backdrop &&
         e.target !== input &&

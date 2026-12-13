@@ -269,7 +269,7 @@ void main() {
   float T = SAMPLE(u_pressure, v_t).x;
   float B = SAMPLE(u_pressure, v_b).x;
   vec2 vel = SAMPLE(u_velocity, v_uv).xy;
-  vel -= vec2(R - L, T - B);
+  vel -= 0.5 * vec2(R - L, T - B);
   FRAG_OUT = vec4(vel, 0.0, 1.0);
 }
 `

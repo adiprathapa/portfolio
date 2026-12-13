@@ -80,6 +80,7 @@ function parseLeanProofs(root: string): BuildMeta['lean'] {
   let currentSection = 'PortfolioProofs'
   let pendingDoc = ''
   let inDocComment = false
+  let blockCommentDepth = 0
   let docBuffer: string[] = []
   let sorryCount = 0
 
@@ -87,7 +88,33 @@ function parseLeanProofs(root: string): BuildMeta['lean'] {
     const raw = lines[i]
     const trimmed = raw.trim()
 
-    if (/\bsorry\b/.test(trimmed) && !trimmed.startsWith('--') && !trimmed.startsWith('/-') && !inDocComment) {
+    // Track nested /- ... -/ block comments (excluding /-- doc comments and /-! section headers)
+    // and strip -- line comments before counting real `sorry` tokens.
+    let codePortion = ''
+    let j = 0
+    let depth = blockCommentDepth
+    while (j < raw.length) {
+      if (depth === 0 && raw[j] === '-' && raw[j + 1] === '-') {
+        break
+      }
+      if (raw[j] === '/' && raw[j + 1] === '-') {
+        depth += 1
+        j += 2
+        continue
+      }
+      if (depth > 0 && raw[j] === '-' && raw[j + 1] === '/') {
+        depth -= 1
+        j += 2
+        continue
+      }
+      if (depth === 0) {
+        codePortion += raw[j]
+      }
+      j += 1
+    }
+    blockCommentDepth = depth
+
+    if (/\bsorry\b/.test(codePortion)) {
       sorryCount += 1
     }
 

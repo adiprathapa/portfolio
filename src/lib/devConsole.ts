@@ -247,13 +247,17 @@ function loadIsolatedBenchWasm(): Promise<BenchExports | null> {
   benchExportsPromise = (async () => {
     try {
       const res = await fetch('/sim.wasm')
-      if (!res.ok) return null
+      if (!res.ok) {
+        benchExportsPromise = null
+        return null
+      }
       const { instance } =
         typeof WebAssembly.instantiateStreaming === 'function'
           ? await WebAssembly.instantiateStreaming(res)
           : await WebAssembly.instantiate(await res.arrayBuffer())
       return instance.exports as unknown as BenchExports
     } catch {
+      benchExportsPromise = null
       return null
     }
   })()

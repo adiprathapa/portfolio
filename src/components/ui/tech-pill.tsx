@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 
 const PILL_STYLE = {
   backgroundColor: 'rgba(6, 113, 164, 0.08)',
-  color: '#0671A4',
+  color: '#055A84',
   border: '1px solid rgba(6, 113, 164, 0.15)',
 }
 

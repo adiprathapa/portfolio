@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getLoadedSimWasm, loadSimWasm } from '../../lib/simWasm'
 import {
   buildShaderSource,
@@ -194,9 +194,12 @@ export function AnimatedGradientBackground({
 }: AnimatedGradientBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const activeRef = useRef(active)
+  const syncActiveRef = useRef<(() => void) | null>(null)
+  const [contextEpoch, setContextEpoch] = useState(0)
 
   useEffect(() => {
     activeRef.current = active
+    syncActiveRef.current?.()
   }, [active])
 
   useEffect(() => {
@@ -346,31 +349,16 @@ export function AnimatedGradientBackground({
     // Render initial static frame immediately (also serves prefers-reduced-motion: reduce)
     drawGradient(0, 0)
 
+    let contextLost = false
+
     const ro = new ResizeObserver(() => {
+      if (contextLost) return
       resize()
-      if (!active) {
-        drawGradient(0, 0)
+      if (!activeRef.current) {
+        drawGradient(performance.now() / 1000, 0)
       }
     })
     ro.observe(canvas)
-
-    const onContextLost = (e: Event) => {
-      e.preventDefault()
-    }
-    canvas.addEventListener('webglcontextlost', onContextLost)
-
-    if (!active) {
-      return () => {
-        canvas.removeEventListener('webglcontextlost', onContextLost)
-        ro.disconnect()
-        if (dummyTex) gl.deleteTexture(dummyTex)
-        if (buf) gl.deleteBuffer(buf)
-        if (vao) (gl as WebGL2RenderingContext).deleteVertexArray(vao)
-        gl.deleteProgram(program)
-        gl.deleteShader(vert)
-        gl.deleteShader(frag)
-      }
-    }
 
     const pointer = {
       texcoordX: 0,
@@ -390,7 +378,32 @@ export function AnimatedGradientBackground({
     let lastScrollTime = -1000
     let fluidDirty = false
 
+    const onContextLost = (e: Event) => {
+      e.preventDefault()
+      contextLost = true
+      if (rafId) {
+        cancelAnimationFrame(rafId)
+        rafId = 0
+      }
+      fluidSolver?.dispose()
+      fluidSolver = null
+      fluidInitAttempted = false
+    }
+    const onContextRestored = () => {
+      setContextEpoch((n) => n + 1)
+    }
+    canvas.addEventListener('webglcontextlost', onContextLost)
+    canvas.addEventListener('webglcontextrestored', onContextRestored)
+
+    const resetPointer = () => {
+      pointer.down = false
+      pointer.deltaX = 0
+      pointer.deltaY = 0
+      pointer.moved = false
+    }
+
     const updatePointer = (clientX: number, clientY: number) => {
+      if (!activeRef.current || contextLost) return
       const rect = canvas.getBoundingClientRect()
       if (rect.width <= 0 || rect.height <= 0) return
       const x = clientX - rect.left
@@ -455,7 +468,7 @@ export function AnimatedGradientBackground({
     }
 
     const tick = () => {
-      if (document.hidden || !activeRef.current) {
+      if (contextLost || document.hidden || !activeRef.current) {
         rafId = 0
         return
       }
@@ -519,36 +532,47 @@ export function AnimatedGradientBackground({
       rafId = requestAnimationFrame(tick)
     }
 
-    const onVisibility = () => {
-      if (document.hidden) {
+    const syncActive = () => {
+      if (contextLost) return
+      if (!activeRef.current || document.hidden) {
+        resetPointer()
         if (rafId) {
           cancelAnimationFrame(rafId)
           rafId = 0
         }
-      } else if (!rafId && activeRef.current) {
+      } else if (!rafId) {
         lastFluidTime = performance.now()
         rafId = requestAnimationFrame(tick)
       }
     }
+    syncActiveRef.current = syncActive
+
+    const onVisibility = () => {
+      syncActive()
+    }
 
     document.addEventListener('visibilitychange', onVisibility)
+    document.addEventListener('mouseleave', resetPointer)
+    window.addEventListener('blur', resetPointer)
     window.addEventListener('mousemove', handleMouseMove, { passive: true })
     window.addEventListener('touchmove', handleTouchMove, { passive: true })
     window.addEventListener('touchend', handleTouchEnd)
     window.addEventListener('scroll', handleScroll, { passive: true })
 
-    if (!document.hidden) {
-      rafId = requestAnimationFrame(tick)
-    }
+    syncActive()
 
     return () => {
+      syncActiveRef.current = null
       if (rafId) cancelAnimationFrame(rafId)
       document.removeEventListener('visibilitychange', onVisibility)
+      document.removeEventListener('mouseleave', resetPointer)
+      window.removeEventListener('blur', resetPointer)
       window.removeEventListener('mousemove', handleMouseMove)
       window.removeEventListener('touchmove', handleTouchMove)
       window.removeEventListener('touchend', handleTouchEnd)
       window.removeEventListener('scroll', handleScroll)
       canvas.removeEventListener('webglcontextlost', onContextLost)
+      canvas.removeEventListener('webglcontextrestored', onContextRestored)
       ro.disconnect()
       fluidSolver?.dispose()
       if (dummyTex) gl.deleteTexture(dummyTex)
@@ -558,7 +582,7 @@ export function AnimatedGradientBackground({
       gl.deleteShader(vert)
       gl.deleteShader(frag)
     }
-  }, [active])
+  }, [contextEpoch])
 
   return (
     <div

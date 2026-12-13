@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import { MotionConfig } from 'framer-motion'
 import { Analytics } from '@vercel/analytics/react'
-import { CommandPalette } from './CommandPalette'
+import { LazyCommandPalette } from './LazyCommandPalette'
 import { Navbar } from './Navbar'
 import { Footer } from './Footer'
 
@@ -33,7 +33,7 @@ export function PageShell({ children, page = 'projects' }: { children: ReactNode
         {children}
       </main>
       <Footer page={page} />
-      <CommandPalette />
+      <LazyCommandPalette />
     </MotionConfig>
   )
 }

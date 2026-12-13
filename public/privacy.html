@@ -247,7 +247,7 @@
               <path d="M8 5l7 7-7 7" />
             </svg>
           </a>
-          <a class="nav-support" href="/support/" aria-label="Buy me a coffee" title="Buy me a coffee">
+          <a class="nav-support" href="/support" aria-label="Buy me a coffee" title="Buy me a coffee">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
               <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z" />
@@ -262,7 +262,7 @@
         </button>
       </div>
     </header>
-    <div class="mobile-menu" id="privacy-mobile-menu">
+    <div class="mobile-menu" id="privacy-mobile-menu" role="dialog" aria-modal="true" aria-label="Mobile navigation">
       <nav aria-label="Mobile navigation">
         <a href="/#about">About</a>
         <a href="/#projects">Projects</a>
@@ -270,7 +270,7 @@
         <a href="/#education">Education</a>
         <a href="/#open-source">Open Source</a>
         <a href="/#contact">Contact</a>
-        <a href="/support/">Support</a>
+        <a href="/support">Support</a>
         <a href="/calendar.html" style="color: var(--cta);">Let's talk</a>
       </nav>
     </div>
@@ -387,14 +387,69 @@
         var btn = document.getElementById('privacy-mobile-toggle');
         var menu = document.getElementById('privacy-mobile-menu');
         if (!btn || !menu) return;
+        var lockedY = 0;
+        function setLock(locked) {
+          if (locked) {
+            lockedY = window.scrollY;
+            document.documentElement.style.overflow = 'hidden';
+            document.body.style.overflow = 'hidden';
+            document.body.style.position = 'fixed';
+            document.body.style.top = '-' + lockedY + 'px';
+            document.body.style.left = '0';
+            document.body.style.right = '0';
+            document.body.style.width = '100%';
+          } else {
+            document.documentElement.style.overflow = '';
+            document.body.style.overflow = '';
+            document.body.style.position = '';
+            document.body.style.top = '';
+            document.body.style.left = '';
+            document.body.style.right = '';
+            document.body.style.width = '';
+            window.scrollTo(0, lockedY);
+          }
+        }
+        function getFocusables() {
+          var links = menu.querySelectorAll('a[href], button:not([disabled])');
+          var list = [btn];
+          for (var i = 0; i < links.length; i++) list.push(links[i]);
+          return list;
+        }
         function toggle() {
           var open = menu.classList.toggle('open');
           btn.classList.toggle('open', open);
           btn.setAttribute('aria-expanded', String(open));
+          btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+          setLock(open);
+          var wrap = document.querySelector('.wrap-outer');
+          var footer = document.querySelector('footer');
+          if (wrap) wrap.inert = open;
+          if (footer) footer.inert = open;
+          if (open) {
+            var firstLink = menu.querySelector('a[href]');
+            if (firstLink) firstLink.focus();
+          } else {
+            btn.focus();
+          }
         }
         btn.addEventListener('click', toggle);
         window.addEventListener('keydown', function (e) {
-          if (e.key === 'Escape' && menu.classList.contains('open')) toggle();
+          if (!menu.classList.contains('open')) return;
+          if (e.key === 'Escape') { toggle(); return; }
+          if (e.key === 'Tab') {
+            var focusables = getFocusables();
+            var first = focusables[0];
+            var last = focusables[focusables.length - 1];
+            if (e.shiftKey) {
+              if (document.activeElement === first || focusables.indexOf(document.activeElement) === -1) {
+                e.preventDefault();
+                last.focus();
+              }
+            } else if (document.activeElement === last || focusables.indexOf(document.activeElement) === -1) {
+              e.preventDefault();
+              first.focus();
+            }
+          }
         });
       })();
     </script>

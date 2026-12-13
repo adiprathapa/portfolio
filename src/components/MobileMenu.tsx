@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Button } from './ui/button'
 import { ArrowIcon } from './ui/icons'
@@ -24,9 +24,12 @@ export function MobileMenu({
   currentPage,
   onSectionLink,
 }: MobileMenuProps) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+
   useEffect(() => {
     if (!isOpen) return
 
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const scrollY = window.scrollY
     const html = document.documentElement
     const body = document.body
@@ -48,12 +51,47 @@ export function MobileMenu({
     body.style.right = '0'
     body.style.width = '100%'
 
+    const getFocusables = (): HTMLElement[] => {
+      const nodes = dialogRef.current?.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      )
+      const list = nodes ? Array.from(nodes) : []
+      if (opener && !list.includes(opener)) return [opener, ...list]
+      return list
+    }
+
+    const focusFirst = requestAnimationFrame(() => {
+      const firstInDialog = dialogRef.current?.querySelector<HTMLElement>('a[href], button:not([disabled])')
+      firstInDialog?.focus()
+    })
+
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onClose()
+        return
+      }
+      if (e.key === 'Tab') {
+        const focusables = getFocusables()
+        if (focusables.length === 0) return
+        const first = focusables[0]
+        const last = focusables[focusables.length - 1]
+        const active = document.activeElement as HTMLElement | null
+        if (e.shiftKey) {
+          if (active === first || !active || !focusables.includes(active)) {
+            e.preventDefault()
+            last.focus()
+          }
+        } else if (active === last || !active || !focusables.includes(active)) {
+          e.preventDefault()
+          first.focus()
+        }
+      }
     }
     window.addEventListener('keydown', onKeyDown)
 
     return () => {
+      cancelAnimationFrame(focusFirst)
       window.removeEventListener('keydown', onKeyDown)
       html.style.overflow = prev.htmlOverflow
       body.style.overflow = prev.bodyOverflow
@@ -63,6 +101,7 @@ export function MobileMenu({
       body.style.right = prev.bodyRight
       body.style.width = prev.bodyWidth
       window.scrollTo(0, scrollY)
+      opener?.focus()
     }
   }, [isOpen, onClose])
 
@@ -70,6 +109,7 @@ export function MobileMenu({
     <AnimatePresence>
       {isOpen && (
         <motion.div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="Mobile navigation"

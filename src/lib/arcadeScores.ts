@@ -336,8 +336,6 @@ export function recordArcadeScore(
 ): LeaderboardEntry | null {
   if (!Number.isFinite(score) || score <= 0) return null
   const rounded = Math.round(score)
-  const runTicket = explicitTicket ?? consumeActiveRunTicket(game)
-  const pendingTicket = !runTicket ? inflightRunTickets.get(game) ?? null : null
   const state = readArcadeState()
   const higher = GAME_BY_ID[game].higherIsBetter
   const currentBest = getPersonalBest(state, game)
@@ -348,6 +346,9 @@ export function recordArcadeScore(
     writeArcadeState({ ...state, plays: nextPlays })
     return currentBest
   }
+
+  const runTicket = explicitTicket ?? consumeActiveRunTicket(game)
+  const pendingTicket = !runTicket ? inflightRunTickets.get(game) ?? null : null
 
   const entry: LeaderboardEntry = {
     id: `local-${game}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,

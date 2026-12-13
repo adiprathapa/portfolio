@@ -89,9 +89,11 @@ export function useStickerGame(isLg: boolean, lidRef: React.RefObject<HTMLDivEle
     const dx = clickX - targetX
     const dy = clickY - targetY
     const maxDist = Math.hypot(lidRect.width, lidRect.height) * MISS_RADIUS
-    const accuracy = wasmRef.current
-      ? wasmRef.current.stickerAccuracy(dx, dy, maxDist)
-      : Math.max(0, Math.round((1 - Math.hypot(dx, dy) / maxDist) * 100))
+    const accuracy = maxDist <= 0
+      ? 0
+      : wasmRef.current
+        ? wasmRef.current.stickerAccuracy(dx, dy, maxDist)
+        : Math.max(0, Math.round((1 - Math.hypot(dx, dy) / maxDist) * 100))
     const placement = { x: (clickX / lidRect.width) * 100, y: (clickY / lidRect.height) * 100 }
 
     setLastClick(placement)

@@ -56,7 +56,8 @@ function parseProjectDetailSlug(rawUrl: string | null | undefined): string | nul
 
 function isProjectsIndexPath(rawUrl: string | null | undefined): boolean {
   const url = parseSameOriginUrl(rawUrl)
-  return url ? PROJECTS_INDEX_RE.test(url.pathname) : false
+  if (!url) return false
+  return PROJECTS_INDEX_RE.test(url.pathname) || url.pathname === '/' || url.pathname === '/index.html'
 }
 
 export function projectViewTransitionName(slug: string): string {
@@ -125,9 +126,19 @@ function handlePageReveal(event: Event) {
   const fromSlug = parseProjectDetailSlug(fromUrl)
 
   if (toSlug) {
-    assignProjectViewTransitionName(findProjectHero(toSlug), toSlug)
+    const hero = findProjectHero(toSlug)
+    if (hero) {
+      assignProjectViewTransitionName(hero, toSlug)
+    } else {
+      requestAnimationFrame(() => assignProjectViewTransitionName(findProjectHero(toSlug), toSlug))
+    }
   } else if (fromSlug && isProjectsIndexPath(toUrl)) {
-    assignProjectViewTransitionName(findProjectCard(fromSlug), fromSlug)
+    const card = findProjectCard(fromSlug)
+    if (card) {
+      assignProjectViewTransitionName(card, fromSlug)
+    } else {
+      requestAnimationFrame(() => assignProjectViewTransitionName(findProjectCard(fromSlug), fromSlug))
+    }
   }
 
   revealEvent.viewTransition.finished.finally(clearActiveViewTransitionNames)

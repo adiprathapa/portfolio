@@ -232,9 +232,19 @@ export function ThrowableCard({ card, zIndex, imageLoaded, onGone, onGrab, onThr
   const cardRef = useRef<HTMLDivElement>(null)
   const sample = useRef<ThrowSample>(emptySample())
   const grabLever = useRef<GrabLever>(emptyGrab())
+  const flyingRef = useRef(false)
+  const isMountedRef = useRef(true)
   const dragX = useMotionValue(0)
   const dragY = useMotionValue(0)
   const { rotation } = card
+
+  useEffect(() => {
+    isMountedRef.current = true
+    if (!getActiveRunTicket('throw')) void startArcadeRun('throw')
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
 
   const captureGrabLever = useCallback((clientX: number, clientY: number) => {
     const rect = cardRef.current?.getBoundingClientRect()
@@ -259,26 +269,34 @@ export function ThrowableCard({ card, zIndex, imageLoaded, onGone, onGrab, onThr
   )
 
   const flingOff = useCallback(async () => {
-    playWhoosh(900)
-    if (prefersReducedMotion) {
-      await controls.start({ opacity: 0, transition: { duration: 0.15, ease: 'easeOut' } })
+    if (flyingRef.current) return
+    flyingRef.current = true
+    try {
+      playWhoosh(900)
+      if (prefersReducedMotion) {
+        await controls.start({ opacity: 0, transition: { duration: 0.15, ease: 'easeOut' } })
+        if (!isMountedRef.current) return
+        onGone(card.id)
+        controls.set({ x: 0, y: 0, rotate: rotation, rotateX: 0, rotateY: 0, scale: 1 })
+        await controls.start({ opacity: 1, transition: { duration: 0.15, ease: 'easeOut' } })
+        return
+      }
+      const dir = rotation >= 0 ? 1 : -1
+      const distance = clamp(window.innerWidth * 0.72, 520, 960)
+      await controls.start({
+        x: dir * distance,
+        y: -80,
+        rotate: rotation + dir * 18,
+        rotateY: dir * 10,
+        transition: { duration: 0.26, ease: [0.32, 0, 0.67, 0] },
+      })
+      if (!isMountedRef.current) return
       onGone(card.id)
-      controls.set({ x: 0, y: 0, rotate: rotation, rotateX: 0, rotateY: 0, scale: 1 })
-      await controls.start({ opacity: 1, transition: { duration: 0.15, ease: 'easeOut' } })
-      return
+      controls.set({ x: 0, y: 0, rotate: rotation, rotateX: 0, rotateY: 0, scale: 0.95 })
+      await controls.start({ opacity: 1, scale: 1, transition: { duration: 0.2, ease: 'easeOut' } })
+    } finally {
+      flyingRef.current = false
     }
-    const dir = rotation >= 0 ? 1 : -1
-    const distance = clamp(window.innerWidth * 0.72, 520, 960)
-    await controls.start({
-      x: dir * distance,
-      y: -80,
-      rotate: rotation + dir * 18,
-      rotateY: dir * 10,
-      transition: { duration: 0.26, ease: [0.32, 0, 0.67, 0] },
-    })
-    onGone(card.id)
-    controls.set({ x: 0, y: 0, rotate: rotation, rotateX: 0, rotateY: 0, scale: 0.95 })
-    await controls.start({ opacity: 1, scale: 1, transition: { duration: 0.2, ease: 'easeOut' } })
   }, [controls, card.id, onGone, prefersReducedMotion, rotation])
 
   const nudge = useCallback(async () => {
@@ -331,6 +349,7 @@ export function ThrowableCard({ card, zIndex, imageLoaded, onGone, onGrab, onThr
 
   const handleDragEnd = useCallback(
     async (_: unknown, info: PanInfo) => {
+      if (flyingRef.current) return
       const grab = grabLever.current
       grabLever.current = emptyGrab()
 
@@ -352,30 +371,38 @@ export function ThrowableCard({ card, zIndex, imageLoaded, onGone, onGrab, onThr
         return
       }
 
-      onThrowSpeed?.(Math.round(plan.speed))
-      playWhoosh(plan.speed)
+      flyingRef.current = true
+      try {
+        onThrowSpeed?.(Math.round(plan.speed))
+        if (!getActiveRunTicket('throw')) void startArcadeRun('throw')
+        playWhoosh(plan.speed)
 
-      if (prefersReducedMotion) {
-        await controls.start({ opacity: 0, transition: { duration: 0.15, ease: 'easeOut' } })
+        if (prefersReducedMotion) {
+          await controls.start({ opacity: 0, transition: { duration: 0.15, ease: 'easeOut' } })
+          if (!isMountedRef.current) return
+          onGone(card.id)
+          controls.set({ x: 0, y: 0, rotate: rotation, rotateX: 0, rotateY: 0, scale: 1 })
+          await controls.start({ opacity: 1, transition: { duration: 0.15, ease: 'easeOut' } })
+          return
+        }
+
+        await controls.start({
+          x: plan.x,
+          y: plan.y,
+          rotate: plan.rotate,
+          rotateX: plan.rotateX,
+          rotateY: plan.rotateY,
+          transition: { duration: plan.duration, times: plan.times, ease: 'linear' },
+        })
+        if (!isMountedRef.current) return
+
+        // Re-enter at the back of the stack.
         onGone(card.id)
-        controls.set({ x: 0, y: 0, rotate: rotation, rotateX: 0, rotateY: 0, scale: 1 })
-        await controls.start({ opacity: 1, transition: { duration: 0.15, ease: 'easeOut' } })
-        return
+        controls.set({ x: 0, y: 0, rotate: rotation, rotateX: 0, rotateY: 0, scale: 0.95 })
+        await controls.start({ opacity: 1, scale: 1, transition: { duration: 0.25, ease: 'easeOut' } })
+      } finally {
+        flyingRef.current = false
       }
-
-      await controls.start({
-        x: plan.x,
-        y: plan.y,
-        rotate: plan.rotate,
-        rotateX: plan.rotateX,
-        rotateY: plan.rotateY,
-        transition: { duration: plan.duration, times: plan.times, ease: 'linear' },
-      })
-
-      // Re-enter at the back of the stack.
-      onGone(card.id)
-      controls.set({ x: 0, y: 0, rotate: rotation, rotateX: 0, rotateY: 0, scale: 0.95 })
-      await controls.start({ opacity: 1, scale: 1, transition: { duration: 0.25, ease: 'easeOut' } })
     },
     [controls, card.id, dragX, dragY, onGone, onThrowSpeed, prefersReducedMotion, rotation],
   )

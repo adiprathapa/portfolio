@@ -315,7 +315,7 @@ export function GithubHeatmap() {
                     <div className="flex items-center gap-3">
                       <button
                         type="button"
-                        className="flex cursor-pointer select-none items-center gap-1.5 border-0 bg-transparent p-0 text-[11px] lg:hidden"
+                        className="flex min-h-[32px] cursor-pointer select-none items-center gap-1.5 border-0 bg-transparent px-2 py-1.5 text-[11px] lg:hidden"
                         style={{ color: 'rgba(6, 113, 164, 0.8)' }}
                         onClick={game.play}
                       >
@@ -334,7 +334,7 @@ export function GithubHeatmap() {
                       <button
                         type="button"
                         aria-pressed={false}
-                        className="cursor-pointer select-none rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors hover:bg-[#0671A4]/10 lg:text-[12px]"
+                        className="inline-flex min-h-[32px] cursor-pointer select-none items-center rounded-full border px-3 py-1 text-[11px] font-medium transition-colors hover:bg-[#0671A4]/10 lg:min-h-0 lg:px-2.5 lg:py-0.5 lg:text-[12px]"
                         style={{
                           color: COLOR.primary,
                           borderColor: 'rgba(6, 113, 164, 0.25)',

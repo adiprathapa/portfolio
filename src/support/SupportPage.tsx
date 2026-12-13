@@ -867,6 +867,7 @@ export function SupportPage() {
                   <button
                     key={option}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setDrink(option)}
                     className="cursor-pointer rounded-lg px-2.5 py-1.5 text-center text-sm font-medium capitalize transition-colors sm:min-w-[82px] sm:px-3.5"
                     style={{
@@ -892,6 +893,7 @@ export function SupportPage() {
                   <button
                     key={count}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setCups(count)}
                     className="cursor-pointer rounded-lg px-2 py-1.5 text-center text-sm font-medium transition-colors sm:px-3"
                     style={{

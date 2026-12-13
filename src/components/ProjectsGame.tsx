@@ -28,7 +28,7 @@ import {
 } from './platformer/level'
 import { useIsMobile } from '../hooks/useMediaQuery'
 import { playStreak, playWinChime } from '../lib/arcadeAudio'
-import { recordArcadeScore, startArcadeRun } from '../lib/arcadeScores'
+import { clearActiveRunTicket, recordArcadeScore, startArcadeRun } from '../lib/arcadeScores'
 import { loadSimWasm, type SimWasm } from '../lib/simWasm'
 import { launchThemeConfetti, THEME_CONFETTI_COLORS } from '../lib/themeConfetti'
 import { COLOR, PRIMARY } from '../lib/theme'
@@ -308,6 +308,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
 
   const restartRef = useRef<() => void>(() => {})
   const advanceRef = useRef<() => void>(() => {})
+  const placeRafRef = useRef(0)
 
   const spawnBurst = useCallback((bx: number, by: number, color: string, count: number) => {
     for (let i = 0; i < count; i++) {
@@ -482,7 +483,12 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     const placeId = window.setTimeout(() => placeOnFirstWord(PROJECT_SLUGS[0]), 50)
     return () => {
       clearTimeout(placeId)
+      if (placeRafRef.current) {
+        cancelAnimationFrame(placeRafRef.current)
+        placeRafRef.current = 0
+      }
       clearTimers()
+      clearActiveRunTicket('platformer')
       document.documentElement.classList.remove('capoo-game')
     }
   }, [clearFlags, clearTimers, placeOnFirstWord, setPhaseSync])
@@ -505,6 +511,11 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
 
   const restart = useCallback(() => {
     clearTimers()
+    if (placeRafRef.current) {
+      cancelAnimationFrame(placeRafRef.current)
+      placeRafRef.current = 0
+    }
+    clearActiveRunTicket('platformer')
     window.scrollTo(0, railTop.current)
     cardIdx.current = 0
     reachedSlug.current = PROJECT_SLUGS[0]
@@ -554,16 +565,17 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     }
 
     const placeAndStart = (attempts = 0) => {
+      placeRafRef.current = 0
       if (placeOnFirstWord(PROJECT_SLUGS[0])) {
         begin()
       } else if (attempts < 20) {
-        requestAnimationFrame(() => placeAndStart(attempts + 1))
+        placeRafRef.current = requestAnimationFrame(() => placeAndStart(attempts + 1))
       } else {
         y.current = 40
         begin()
       }
     }
-    requestAnimationFrame(() => placeAndStart())
+    placeRafRef.current = requestAnimationFrame(() => placeAndStart())
   }, [clearFlags, clearTimers, drawCapoo, initStarsForCard, placeOnFirstWord, resetGhostRun, schedule, setPhaseSync, startCardRace])
 
   useEffect(() => { restartRef.current = restart }, [restart])
@@ -589,7 +601,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     const DROP_KEYS = ['ArrowDown', 's', 'S']
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { onExit(); return }
+      if (e.key === 'Escape') { clearActiveRunTicket('platformer'); onExit(); return }
       if (e.key === 'r' || e.key === 'R') {
         e.preventDefault()
         restartRef.current()
@@ -750,7 +762,8 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       const list = particles.current
       if (wasm && list.length > 0) {
         const buf = wasm.particles
-        const n = Math.min(list.length, 128)
+        const n = Math.min(list.length, 256)
+        const dt32 = Math.fround(dt)
         for (let i = 0; i < n; i++) {
           const p = list[i]
           const base = i * 6
@@ -761,10 +774,10 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
           buf[base + 4] = p.life
           buf[base + 5] = p.maxLife
         }
-        const alive = wasm.stepParticles(n, dt, 240)
+        const alive = wasm.stepParticles(n, dt32, 240)
         let write = 0
         for (let i = 0; i < n && write < alive; i++) {
-          if (list[i].life - dt > 0) {
+          if (Math.fround(Math.fround(list[i].life) - dt32) > 0) {
             const dst = list[write]
             const base = write * 6
             dst.x = buf[base]
@@ -782,6 +795,21 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
             ctx.fill()
             write++
           }
+        }
+        for (let i = n; i < list.length; i++) {
+          const p = list[i]
+          p.x += p.vx * dt
+          p.y += p.vy * dt
+          p.vy += 240 * dt
+          p.life -= dt
+          if (p.life <= 0) continue
+          list[write] = p
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife)
+          ctx.fillStyle = p.color
+          ctx.beginPath()
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
+          ctx.fill()
+          write++
         }
         list.length = write
       } else {
@@ -890,6 +918,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
       if (vy.current >= 0 && t > dropThroughUntil.current) {
         const wasm = wasmSimRef.current
         let hitWord: (typeof words)[number] | null = null
+        let needJsFallback = !wasm || words.length > 64
         if (wasm && words.length > 0) {
           const rectBuf = wasm.platformRects
           const limit = Math.min(words.length, 64)
@@ -907,11 +936,16 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
             nextY + CAPOO_H,
             LAND_TOLERANCE,
           )
-          if (idx >= 0 && !isWordCovered(words[idx])) {
-            hitWord = words[idx]
+          if (idx >= 0) {
+            if (!isWordCovered(words[idx])) {
+              hitWord = words[idx]
+              needJsFallback = false
+            } else {
+              needJsFallback = true
+            }
           }
         }
-        if (!hitWord) {
+        if (!hitWord && needJsFallback) {
           for (const word of words) {
             if (x.current + footHalf < word.left || x.current - footHalf > word.right) continue
             if (prevY + CAPOO_H > word.top + LAND_TOLERANCE || nextY + CAPOO_H < word.top - 2) continue
@@ -1062,6 +1096,7 @@ export function ProjectsGame({ onExit }: { onExit: () => void }) {
     setLiveMs(0)
     runStartedAtRef.current = performance.now()
     safeUntilRef.current = performance.now() + 450
+    clearActiveRunTicket('platformer')
     void startArcadeRun('platformer')
     resetGhostRun()
     initStarsForCard(PROJECT_SLUGS[0])

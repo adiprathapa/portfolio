@@ -311,16 +311,45 @@ pub extern "C" fn liquid_step(
     let clamped_dt = dt.clamp(0.001, 0.05);
     let clamped_tan = tilt_tan.clamp(-0.75, 0.75);
 
-    // Adaptive CFL sub-stepping (max_sub_dt = 0.004s keeps Courant number < 0.25 at 60Hz & 120Hz)
+    // Velocity-adaptive CFL sub-stepping (keeps Courant number <= 0.35 even under strong slosh)
+    let mut max_wave = hw_sqrt(SWE_GRAVITY * SWE_BASE_DEPTH);
+    unsafe {
+        let mut wi = 0;
+        while wi < COLS {
+            let h = SWE_H.0[wi].clamp(SWE_MIN_DEPTH, SWE_MAX_DEPTH);
+            let max_q = h * 180.0;
+            if SWE_Q.0[wi] > max_q {
+                SWE_Q.0[wi] = max_q;
+            } else if SWE_Q.0[wi] < -max_q {
+                SWE_Q.0[wi] = -max_q;
+            }
+            let u_abs = if SWE_Q.0[wi] < 0.0 { -SWE_Q.0[wi] / h } else { SWE_Q.0[wi] / h };
+            let wave = u_abs + hw_sqrt(SWE_GRAVITY * h);
+            if wave > max_wave {
+                max_wave = wave;
+            }
+            wi += 1;
+        }
+    }
     let mut substeps = (clamped_dt * 250.0) as usize + 1;
-    if substeps > 14 {
-        substeps = 14;
+    let cfl_steps = ((clamped_dt * max_wave) / (0.35 * SWE_DX)) as usize + 1;
+    if cfl_steps > substeps {
+        substeps = cfl_steps;
+    }
+    if substeps > 28 {
+        substeps = 28;
     }
     let sub_dt = clamped_dt / (substeps as f32);
     let dt_over_dx = sub_dt / SWE_DX;
     let damp_factor = fast_exp(-LIQUID_DRAG_RATE * sub_dt);
 
     unsafe {
+        let mut target_mass = 0.0f32;
+        let mut mi = 0;
+        while mi < COLS {
+            target_mass += SWE_H.0[mi];
+            mi += 1;
+        }
         // Subtle ambient micro-slosh momentum (interior only; walls stay u=0)
         let ambient = fast_sin(tick * 1.15) * 42.0 * clamped_dt;
         SWE_Q.0[2] += ambient;
@@ -448,10 +477,43 @@ pub extern "C" fn liquid_step(
             SWE_Q_NEXT.0[0] = 0.0;
             SWE_Q_NEXT.0[COLS - 1] = 0.0;
 
+            // Redistribute any depth clipped by [SWE_MIN_DEPTH, SWE_MAX_DEPTH] across unclamped cells
+            // so total fluid mass remains strictly conserved.
+            let mut pass = 0;
+            while pass < 2 {
+                let mut sum_h = 0.0f32;
+                let mut free_count = 0usize;
+                let mut ci = 0;
+                while ci < COLS {
+                    let h_val = SWE_H_NEXT.0[ci];
+                    sum_h += h_val;
+                    if h_val > SWE_MIN_DEPTH + 1e-3 && h_val < SWE_MAX_DEPTH - 1e-3 {
+                        free_count += 1;
+                    }
+                    ci += 1;
+                }
+                let diff = target_mass - sum_h;
+                if (diff < 1e-4 && diff > -1e-4) || free_count == 0 {
+                    break;
+                }
+                let delta = diff / (free_count as f32);
+                let mut ri = 0;
+                while ri < COLS {
+                    let h_val = SWE_H_NEXT.0[ri];
+                    if h_val > SWE_MIN_DEPTH + 1e-3 && h_val < SWE_MAX_DEPTH - 1e-3 {
+                        SWE_H_NEXT.0[ri] = (h_val + delta).clamp(SWE_MIN_DEPTH, SWE_MAX_DEPTH);
+                    }
+                    ri += 1;
+                }
+                pass += 1;
+            }
+
             let mut k = 0;
             while k < COLS {
-                SWE_H.0[k] = SWE_H_NEXT.0[k];
-                SWE_Q.0[k] = SWE_Q_NEXT.0[k];
+                let h_next = SWE_H_NEXT.0[k];
+                let max_q = h_next * 180.0;
+                SWE_H.0[k] = h_next;
+                SWE_Q.0[k] = SWE_Q_NEXT.0[k].clamp(-max_q, max_q);
                 k += 1;
             }
             s += 1;
@@ -1331,6 +1393,7 @@ unsafe fn ai_virtual_bfs(
     v_len: usize,
     forbid_dir: i32,
     bonus_idx: i32,
+    eaten_path_len: usize,
 ) -> (i32, i32, usize) {
     let mut i = 0;
     while i < total {
@@ -1346,7 +1409,16 @@ unsafe fn ai_virtual_bfs(
         return (-1, 0, v_head);
     }
 
-    let tail_is_food = SNAKE_GRID[v_tail] > 0 || (v_tail as i32) == bonus_idx;
+    let mut tail_was_eaten = false;
+    let mut ei = 0usize;
+    while ei < eaten_path_len {
+        if (AI_CAND_PATH[ei] as usize) == v_tail {
+            tail_was_eaten = true;
+            break;
+        }
+        ei += 1;
+    }
+    let tail_is_food = !tail_was_eaten && (SNAKE_GRID[v_tail] > 0 || (v_tail as i32) == bonus_idx);
     let block_end = if v_len > 1 && !tail_is_food { v_len - 1 } else { v_len };
     let mut b = 0;
     while b < block_end {
@@ -1589,7 +1661,7 @@ pub extern "C" fn snake_ai_step(
                     }
 
                     let forbid = ai_find_forbid_dir(cols, rows, new_len);
-                    let (tail_dist, _, _) = ai_virtual_bfs(cols, rows, total, new_len, forbid, bonus_idx);
+                    let (tail_dist, _, _) = ai_virtual_bfs(cols, rows, total, new_len, forbid, bonus_idx, plen);
 
                     if tail_dist > 0 || is_final_win {
                         let mut k = 0usize;
@@ -1643,7 +1715,7 @@ pub extern "C" fn snake_ai_step(
                                 copy_i += 1;
                             }
 
-                            let (tail_dist, flood_area, _) = ai_virtual_bfs(cols, rows, total, v_len, dir ^ 1, bonus_idx);
+                            let (tail_dist, flood_area, _) = ai_virtual_bfs(cols, rows, total, v_len, dir ^ 1, bonus_idx, 0);
                             if tail_dist > 0 {
                                 let score = tail_dist * 1024 + flood_area + if !will_eat { 512 } else { 0 };
                                 if score > best_tail_score {
@@ -1680,7 +1752,7 @@ pub extern "C" fn snake_ai_step(
                     AI_VIRT_BODY[copy_i] = SNAKE_BODY[copy_i - 1];
                     copy_i += 1;
                 }
-                let (tail_dist, _, farthest) = ai_virtual_bfs(cols, rows, total, v_len, chosen ^ 1, bonus_idx);
+                let (tail_dist, _, farthest) = ai_virtual_bfs(cols, rows, total, v_len, chosen ^ 1, bonus_idx, 0);
                 SNAKE_PATH[0] = next as u16;
                 let sub_goal = if tail_dist > 0 {
                     AI_VIRT_BODY[v_len - 1] as usize

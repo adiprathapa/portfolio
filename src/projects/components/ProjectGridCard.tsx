@@ -49,7 +49,9 @@ export function ProjectGridCard({ project, position, source, eager = false, comp
       )}
       <div
         className="absolute inset-0"
-        style={{ background: `linear-gradient(180deg, ${color}66 0%, ${color}A6 45%, ${color}F2 100%)` }}
+        style={{
+          background: `linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.18) 55%, rgba(0,0,0,0.44) 100%), linear-gradient(180deg, ${color}66 0%, ${color}A6 45%, ${color}F2 100%)`,
+        }}
       />
 
       <div className={`relative flex h-full flex-col justify-between ${compact ? 'p-5' : 'p-5 lg:p-7'}`}>

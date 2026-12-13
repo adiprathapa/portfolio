@@ -484,7 +484,7 @@
               <path class="arrow-full" d="M5 12h14" /><path class="arrow-full" d="M12 5l7 7-7 7" />
             </svg>
           </a>
-          <a class="nav-support" href="/support/" aria-label="Buy me a coffee" title="Buy me a coffee">
+          <a class="nav-support" href="/support" aria-label="Buy me a coffee" title="Buy me a coffee">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <defs>
                 <clipPath id="cal-nav-cup-clip">
@@ -501,7 +501,7 @@
           </a>
         </div>
 
-        <button class="mobile-toggle" id="mobile-toggle" aria-label="Open menu">
+        <button class="mobile-toggle" id="mobile-toggle" aria-label="Open menu" aria-expanded="false">
           <span></span>
           <span></span>
           <span></span>
@@ -636,6 +636,10 @@
         }
       }
 
+      function getMenuFocusables() {
+        return [mobileToggle, ...mobileMenu.querySelectorAll('a[href], button:not([disabled])')];
+      }
+
       function toggleMobileMenu() {
         const nextOpen = !mobileToggle.classList.contains('open');
         mobileToggle.classList.toggle('open', nextOpen);
@@ -644,12 +648,40 @@
         mobileToggle.setAttribute('aria-label', nextOpen ? 'Close menu' : 'Open menu');
         mobileToggle.setAttribute('aria-expanded', String(nextOpen));
         setBodyScrollLock(nextOpen);
+        const pageOuter = document.querySelector('.page-outer');
+        const footerEl = document.querySelector('footer');
+        if (pageOuter) pageOuter.inert = nextOpen;
+        if (footerEl) footerEl.inert = nextOpen;
+        if (nextOpen) {
+          const firstLink = mobileMenu.querySelector('a[href]');
+          if (firstLink) firstLink.focus();
+        } else {
+          mobileToggle.focus();
+        }
       }
 
       mobileToggle.addEventListener('click', toggleMobileMenu);
       mobileBackdrop.addEventListener('click', toggleMobileMenu);
       window.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && mobileToggle.classList.contains('open')) toggleMobileMenu();
+        if (!mobileToggle.classList.contains('open')) return;
+        if (e.key === 'Escape') {
+          toggleMobileMenu();
+          return;
+        }
+        if (e.key === 'Tab') {
+          const focusables = getMenuFocusables();
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey) {
+            if (document.activeElement === first || !focusables.includes(document.activeElement)) {
+              e.preventDefault();
+              last.focus();
+            }
+          } else if (document.activeElement === last || !focusables.includes(document.activeElement)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
       });
       mobileMenu.querySelectorAll('a').forEach(a => a.addEventListener('click', () => {
         if (mobileToggle.classList.contains('open')) toggleMobileMenu();

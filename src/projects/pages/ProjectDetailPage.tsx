@@ -143,7 +143,7 @@ export function ProjectDetailPage({ slug }: { slug: string }) {
               </h2>
               <div className="mt-4 flex flex-wrap gap-2">
                 {project.tech.map((tech) => (
-                  <TechPill key={tech} href={`/projects/?tech=${techSlug(tech)}`} className="rounded-xl px-3 py-1 text-sm font-medium">
+                  <TechPill key={tech} href={`/projects/?tech=${techSlug(tech)}`} className="inline-flex min-h-[32px] items-center rounded-xl px-3 py-1.5 text-sm font-medium">
                     {tech}
                   </TechPill>
                 ))}

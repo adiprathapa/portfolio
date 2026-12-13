@@ -135,7 +135,13 @@ export function ArcadePage() {
       return
     }
     if (reflexPhase === 'lit') {
-      if (rank !== litRank) return
+      if (rank !== litRank) {
+        clearReflexTimer()
+        setLitRank(null)
+        setReflexPhase('early')
+        timerRef.current = window.setTimeout(() => scheduleNextFlash(), 650)
+        return
+      }
       const elapsed = Math.max(80, Math.round(performance.now() - litAtRef.current))
       const nextTimes = [...reflexTimes, elapsed]
       setLastHitMs(elapsed)

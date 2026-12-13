@@ -155,7 +155,10 @@ export function loadSimWasm(): Promise<SimWasm | null> {
   cachedPromise = (async () => {
     try {
       const res = await fetch('/sim.wasm')
-      if (!res.ok) return null
+      if (!res.ok) {
+        cachedPromise = null
+        return null
+      }
       const instance =
         typeof WebAssembly.instantiateStreaming === 'function'
           ? (await WebAssembly.instantiateStreaming(res)).instance
@@ -198,6 +201,7 @@ export function loadSimWasm(): Promise<SimWasm | null> {
       cachedInstance = sim
       return sim
     } catch {
+      cachedPromise = null
       return null
     }
   })()

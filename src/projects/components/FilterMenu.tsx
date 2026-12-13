@@ -45,7 +45,11 @@ export function FilterMenu({ label, icon, options, selected, open, onOpenChange,
   }
 
   const onButtonKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key === 'ArrowDown') {
+    if (e.key === 'Escape' && open) {
+      e.preventDefault()
+      onOpenChange(false)
+      buttonRef.current?.focus()
+    } else if (e.key === 'ArrowDown') {
       e.preventDefault()
       onOpenChange(true)
       requestAnimationFrame(() => focusOption(0))

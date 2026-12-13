@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App'
-import { CommandPalette } from './components/CommandPalette'
+import { LazyCommandPalette } from './components/LazyCommandPalette'
 import { initAnalytics } from './lib/analytics'
 
 initAnalytics()
@@ -19,6 +19,6 @@ if (typeof window.requestIdleCallback === 'function') {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
-    <CommandPalette />
+    <LazyCommandPalette />
   </StrictMode>,
 )

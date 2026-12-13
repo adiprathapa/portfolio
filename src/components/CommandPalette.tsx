@@ -148,14 +148,17 @@ function navigateToHref(href: string) {
   window.location.href = href
 }
 
-export function CommandPalette() {
-  const [open, setOpen] = useState(false)
+export function CommandPalette({ initialOpen = false }: { initialOpen?: boolean } = {}) {
+  const [open, setOpen] = useState(initialOpen)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const [diagnostic, setDiagnostic] = useState<DiagnosticView | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const previousFocusRef = useRef<HTMLElement | null>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  const previousFocusRef = useRef<HTMLElement | null>(
+    initialOpen && typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null,
+  )
 
   const close = useCallback(() => {
     setOpen(false)
@@ -249,6 +252,27 @@ export function CommandPalette() {
         close()
         return
       }
+      if (e.key === 'Tab') {
+        const nodes = dialogRef.current?.querySelectorAll<HTMLElement>(
+          'input:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+        )
+        const focusables = nodes ? Array.from(nodes) : []
+        if (focusables.length > 0) {
+          const first = focusables[0]
+          const last = focusables[focusables.length - 1]
+          const active = document.activeElement as HTMLElement | null
+          if (e.shiftKey) {
+            if (active === first || !active || !focusables.includes(active)) {
+              e.preventDefault()
+              last.focus()
+            }
+          } else if (active === last || !active || !focusables.includes(active)) {
+            e.preventDefault()
+            first.focus()
+          }
+        }
+        return
+      }
       const target = e.target as HTMLElement | null
       const inInput = target === inputRef.current
       if (
@@ -323,6 +347,7 @@ export function CommandPalette() {
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Command palette"

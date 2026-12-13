@@ -265,7 +265,7 @@ export function MemoryMatch({ onClose, onConveyorGame }: { onClose: () => void; 
         )}
 
         <AnimatePresence>
-          {game.gameOver && (
+          {difficulty && game.gameOver && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -274,12 +274,19 @@ export function MemoryMatch({ onClose, onConveyorGame }: { onClose: () => void; 
             >
               <p className="mb-1 font-normal" style={{ color: COLOR.primary, fontSize: TEXT.h2 }}>Nice!</p>
               <p className="mb-5 tabular-nums text-sm" style={{ color: PRIMARY.a50 }}>
-                {difficulty?.label} &middot; {formatClock(game.elapsed)} &middot; {game.moves} moves
+                {difficulty.label} &middot; {formatClock(game.elapsed)} &middot; {game.moves} moves
                 {game.bestStreak >= 2 && ` · ${game.bestStreak}x best streak`}
               </p>
               <div className="flex gap-3">
-                <PillButton onClick={() => difficulty && start(difficulty)}>Play Again</PillButton>
-                <PillButton variant="ghost" className="font-normal" onClick={() => setDifficulty(null)}>
+                <PillButton onClick={() => start(difficulty)}>Play Again</PillButton>
+                <PillButton
+                  variant="ghost"
+                  className="font-normal"
+                  onClick={() => {
+                    game.reset()
+                    setDifficulty(null)
+                  }}
+                >
                   Change Difficulty
                 </PillButton>
               </div>

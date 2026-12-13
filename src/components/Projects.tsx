@@ -108,6 +108,43 @@ function MobileProjectsStack({
   onStartPlatformer: () => void
   warmProjects: () => void
 }) {
+  const stackRef = useRef<HTMLDivElement>(null)
+  const [uniformMinH, setUniformMinH] = useState<number | undefined>(undefined)
+
+  useLayoutEffect(() => {
+    const el = stackRef.current
+    if (!el) return
+    const syncHeights = () => {
+      const cols = Array.from(el.querySelectorAll<HTMLElement>('[data-card-leftcol]'))
+      let maxH = 0
+      for (const col of cols) {
+        const wrapper = col.querySelector<HTMLElement>('.card-content-wrapper')
+        if (!wrapper) continue
+        const cs = getComputedStyle(col)
+        const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0)
+        // Measure natural height of children + flex gaps + padding + card border
+        const kids = Array.from(wrapper.children) as HTMLElement[]
+        const gap = parseFloat(getComputedStyle(wrapper).rowGap) || 0
+        let innerH = 0
+        for (let k = 0; k < kids.length; k++) {
+          innerH += kids[k].getBoundingClientRect().height
+          if (k > 0) innerH += gap
+        }
+        const total = Math.ceil(innerH + padY + 4)
+        if (total > maxH) maxH = total
+      }
+      setUniformMinH(maxH > 0 ? maxH : undefined)
+    }
+    syncHeights()
+    const ro = new ResizeObserver(syncHeights)
+    ro.observe(el)
+    window.addEventListener('resize', syncHeights)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', syncHeights)
+    }
+  }, [])
+
   return (
     <>
       <div id="projects-rail" className="relative" style={{ zIndex: 5, backgroundColor: SURFACE.tint }}>
@@ -133,18 +170,24 @@ function MobileProjectsStack({
           </div>
 
           <div
-            className="mx-auto flex flex-col gap-5"
+            ref={stackRef}
+            className="mx-auto flex flex-col gap-6"
             style={{ maxWidth: 'calc(100vw - var(--mobile-card-inset))' }}
           >
             {featuredProjects.map((project, i) => (
               <div
                 key={project.slug}
                 data-project-card={project.slug}
+                className="sticky"
+                style={{
+                  top: `calc(4.75rem + ${i * 14}px)`,
+                  zIndex: i + 1,
+                }}
               >
                 <ProjectStackCard
                   project={project}
                   position={i + 1}
-                  cardHeight="auto"
+                  cardHeight={uniformMinH ? `${uniformMinH}px` : 'auto'}
                   enableBackground
                   interactive={false}
                 />

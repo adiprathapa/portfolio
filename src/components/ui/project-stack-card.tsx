@@ -68,7 +68,13 @@ export const ProjectStackCard = memo(function ProjectStackCard({
   const showLive = Boolean(live && live.href !== repo?.href)
   const detailHref = projectPath(project.slug)
 
+  const isAutoHeight = cardHeight === 'auto'
+
   useLayoutEffect(() => {
+    if (isAutoHeight) {
+      setContentScale(1)
+      return
+    }
     const lc = leftColRef.current
     const ct = contentRef.current
     if (!lc || !ct) return
@@ -91,7 +97,7 @@ export const ProjectStackCard = memo(function ProjectStackCard({
       ro.disconnect()
       window.removeEventListener('resize', update)
     }
-  }, [description, project.tagline, project.tech])
+  }, [description, isAutoHeight, project.tagline, project.tech])
 
   const handleMouseMove = (e: React.MouseEvent) => {
     if (!interactive || !innerRef.current) return
@@ -134,13 +140,13 @@ export const ProjectStackCard = memo(function ProjectStackCard({
 
   return (
     <div
-      className="h-[var(--flip-safari-card-h)]"
+      className={isAutoHeight ? 'h-auto' : 'h-[var(--flip-safari-card-h)]'}
       style={{
         perspective: interactive ? '1200px' : undefined,
         position: 'relative',
         width: '100%',
         contain: 'layout style',
-        '--flip-safari-card-h': cardHeight,
+        ...(isAutoHeight ? {} : { '--flip-safari-card-h': cardHeight }),
       } as CSSProperties}
       onMouseEnter={interactive ? () => {
         if (innerRef.current) {
@@ -154,7 +160,7 @@ export const ProjectStackCard = memo(function ProjectStackCard({
     >
       <div
         ref={innerRef}
-        className="relative w-full h-full"
+        className={isAutoHeight ? 'relative w-full' : 'relative w-full h-full'}
         style={interactive ? {
           transform: 'rotateX(0deg) rotateY(0deg) translateY(0px)',
           willChange: cardHovered ? 'transform' : 'auto',
@@ -169,8 +175,8 @@ export const ProjectStackCard = memo(function ProjectStackCard({
               ? '0 16px 48px rgba(6, 113, 164, 0.1), 0 4px 12px rgba(0, 0, 0, 0.04)'
               : '0 4px 12px rgba(0, 0, 0, 0.04)',
             transition: interactive ? 'box-shadow 0.3s ease' : undefined,
-            position: 'absolute',
-            inset: 0,
+            position: isAutoHeight ? 'relative' : 'absolute',
+            ...(isAutoHeight ? {} : { inset: 0 }),
             display: 'flex',
             overflow: 'hidden',
           }}

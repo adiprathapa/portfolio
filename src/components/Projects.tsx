@@ -133,23 +133,18 @@ function MobileProjectsStack({
           </div>
 
           <div
-            className="mx-auto flex flex-col gap-6"
+            className="mx-auto flex flex-col gap-5"
             style={{ maxWidth: 'calc(100vw - var(--mobile-card-inset))' }}
           >
             {featuredProjects.map((project, i) => (
               <div
                 key={project.slug}
                 data-project-card={project.slug}
-                className="sticky"
-                style={{
-                  top: `calc(4.75rem + ${i * 14}px)`,
-                  zIndex: i + 1,
-                }}
               >
                 <ProjectStackCard
                   project={project}
                   position={i + 1}
-                  cardHeight="var(--project-stack-card-h)"
+                  cardHeight="auto"
                   enableBackground
                   interactive={false}
                 />

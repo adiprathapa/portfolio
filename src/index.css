@@ -131,31 +131,25 @@ html.capoo-game .gradient-text .game-word {
    with justify-between to preserve the original "tagline at top, buttons at
    bottom" mobile layout that leftCol's justify-between used to produce. */
 @media (max-width: 1023px) {
-  /* Mobile padding: top must stay >= the rail's stagger (~19px / cardH * 0.056)
-     so the stacked-card slivers above the active card only show empty padding
-     instead of bleeding the tagline through. Bottom can be tighter. */
   [data-card-leftcol] {
-    padding-top: 1.5rem !important;
-    padding-bottom: 0.5rem !important;
+    padding: 1.25rem 1.15rem !important;
   }
-  /* Dynamic mobile typography — scales with viewport width so text shrinks
-     on smaller phones to fit the reduced card content area, and lerps up
-     to the desktop hand-off size on larger mobile widths. */
   [data-card-leftcol] h3 {
-    font-size: clamp(13px, 4.2vw, 17px) !important;
-    line-height: 1.18 !important;
+    font-size: clamp(15px, 4.4vw, 18px) !important;
+    line-height: 1.2 !important;
   }
   [data-card-leftcol] p {
-    font-size: clamp(11px, 3.2vw, 13px) !important;
-    line-height: 1.32 !important;
+    font-size: clamp(12.5px, 3.4vw, 14px) !important;
+    line-height: 1.4 !important;
   }
   [data-card-leftcol] [class*="rounded-xl"] {
-    font-size: clamp(9px, 2.6vw, 11px) !important;
+    font-size: clamp(10px, 2.8vw, 12px) !important;
   }
   .card-content-wrapper {
     display: flex !important;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: flex-start;
+    gap: 1rem;
     flex: 1 1 auto;
     min-height: 0;
   }

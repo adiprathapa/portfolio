@@ -228,8 +228,24 @@ export function GithubHeatmap() {
                 </div>
 
                 {game.phase === 'idle' && (
-                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100">
                     <span style={{ color: COLOR.primary, fontWeight: 400, fontSize: 15 }}>Click to play Snake</span>
+                    <button
+                      type="button"
+                      aria-pressed={false}
+                      className="pointer-events-auto cursor-pointer select-none rounded-full border px-3 py-1 text-[12px] font-medium transition-colors hover:bg-[#0671A4]/15"
+                      style={{
+                        color: COLOR.primary,
+                        borderColor: 'rgba(6, 113, 164, 0.28)',
+                        background: 'rgba(255, 255, 255, 0.85)',
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        game.playAi()
+                      }}
+                    >
+                      Watch AI
+                    </button>
                   </div>
                 )}
 
@@ -312,39 +328,24 @@ export function GithubHeatmap() {
                 {game.phase === 'idle' && (
                   <>
                     <span>{total.toLocaleString()} contributions in {HEATMAP_YEAR}</span>
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        className="flex min-h-[32px] cursor-pointer select-none items-center gap-1.5 border-0 bg-transparent px-2 py-1.5 text-[11px] lg:hidden"
-                        style={{ color: 'rgba(6, 113, 164, 0.8)' }}
-                        onClick={game.play}
+                    <button
+                      type="button"
+                      className="flex min-h-[32px] cursor-pointer select-none items-center gap-1.5 border-0 bg-transparent px-2 py-1.5 text-[11px] lg:hidden"
+                      style={{ color: 'rgba(6, 113, 164, 0.8)' }}
+                      onClick={game.play}
+                    >
+                      <motion.svg
+                        className="size-2.5"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
+                        aria-hidden="true"
+                        animate={reducedMotion ? undefined : { scale: [1, 1.15, 1] }}
+                        transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
                       >
-                        <motion.svg
-                          className="size-2.5"
-                          viewBox="0 0 24 24"
-                          fill="currentColor"
-                          aria-hidden="true"
-                          animate={reducedMotion ? undefined : { scale: [1, 1.15, 1] }}
-                          transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
-                        >
-                          <path d="M5 3l14 9-14 9V3z" />
-                        </motion.svg>
-                        Snake
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={false}
-                        className="inline-flex min-h-[32px] cursor-pointer select-none items-center rounded-full border px-3 py-1 text-[11px] font-medium transition-colors hover:bg-[#0671A4]/10 lg:min-h-0 lg:px-2.5 lg:py-0.5 lg:text-[12px]"
-                        style={{
-                          color: COLOR.primary,
-                          borderColor: 'rgba(6, 113, 164, 0.25)',
-                          background: 'rgba(6, 113, 164, 0.05)',
-                        }}
-                        onClick={game.playAi}
-                      >
-                        Watch AI
-                      </button>
-                    </div>
+                        <path d="M5 3l14 9-14 9V3z" />
+                      </motion.svg>
+                      Snake
+                    </button>
                   </>
                 )}
                 {game.phase === 'playing' && (
